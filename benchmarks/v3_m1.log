@@ -7,4 +7,4 @@ Scorecard: video_sample1.mp4 (240 frames, 8.0 s of video)
   Memory        peak 778 MB, growth during the run +12.7 MB (+50.47 MB per minute)
   Output check  PASS: 12 events, 6 visitors - every entry has an exit; every event has its crop, database row and log line
 
-Full scorecard: D:\Downloads\katomaran project\visitor-counter\visitor-counter\out\v3_m1\scorecard.json
+Full scorecard: out/v3_m1/scorecard.json

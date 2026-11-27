@@ -9,4 +9,4 @@ Scorecard: record_20250620_184302.mp4 (1502 frames, 60.0 s of video)
   Output check  PASS: 2 events, 1 visitors - every entry has an exit; every event has its crop, database row and log line
                 vs baseline: 2 of 2 baseline events matched (within 0.25 s), 2 events now; output unchanged
 
-Full scorecard: D:\Downloads\katomaran project\visitor-counter\visitor-counter\out\v2_m2\scorecard.json
+Full scorecard: out/v2_m2/scorecard.json

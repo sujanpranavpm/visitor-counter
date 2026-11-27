@@ -9,4 +9,4 @@ Scorecard: video_sample1.mp4 (240 frames, 8.0 s of video)
   Output check  PASS: 12 events, 6 visitors - every entry has an exit; every event has its crop, database row and log line
                 vs baseline: 12 of 12 baseline events matched (within 0.25 s), 12 events now; output unchanged
 
-Full scorecard: D:\Downloads\katomaran project\visitor-counter\visitor-counter\out\v3_m2\scorecard.json
+Full scorecard: out/v3_m2/scorecard.json

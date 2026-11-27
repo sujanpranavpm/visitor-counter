@@ -7,4 +7,4 @@ Scorecard: record_20250620_184302.mp4 (1502 frames, 60.0 s of video)
   Memory        peak 436 MB, growth during the run +7.0 MB (+3.22 MB per minute)
   Output check  PASS: 2 events, 1 visitors - every entry has an exit; every event has its crop, database row and log line
 
-Full scorecard: D:\Downloads\katomaran project\visitor-counter\visitor-counter\out\v2_m1\scorecard.json
+Full scorecard: out/v2_m1/scorecard.json

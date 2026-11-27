@@ -1,5 +1,13 @@
 __pycache__/
 *.pyc
 .venv/
+.pytest_cache/
+
+# model weights: downloaded, sha256-verified, and not redistributed here
 models/
+
+# run output and benchmarks of local runs (events, crops, databases, scorecards)
 out/
+
+# sample output: aggregate artifacts are committed, face crops never are
+samples/logs/

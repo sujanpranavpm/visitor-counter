@@ -1,0 +1,12 @@
+1502 frames at 10.53 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         10.53 fps, 0.42x real time (video is 25.03 fps); over the run: first tenth 12.38 fps, last tenth 9.08 fps (-27%)
+                vs baseline: 7.07x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 1087.5 ms, p95 1210.5 ms, worst 1303.7 ms
+  CPU           712.6 CPU-seconds, 4.96 cores busy on average (41.3% of 12 logical cores)
+  Memory        peak 437 MB, growth during the run +0.1 MB (+0.03 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: D:\Downloads\katomaran project\visitor-counter\visitor-counter\out\m1\scorecard.json

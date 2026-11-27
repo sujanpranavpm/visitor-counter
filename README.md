@@ -1,8 +1,28 @@
 # Visitor Counter
 
-Counts unique visitors in a video file or a live RTSP stream by their faces, and logs when each one enters and leaves.
+Counts unique visitors in a video file or a live RTSP stream by their faces, and logs when each one
+enters and leaves.
 
-Each frame goes through: face detection (YOLOv8n-face, with 5 landmarks) → tracking → ArcFace embedding (InsightFace `w600k_mbf`) → matching against known faces, or registering a new one → entry and exit events. Everything runs on the CPU with ONNX Runtime and OpenCV.
+Each frame goes through: face detection (YOLOv8n-face, with 5 landmarks) → tracking → ArcFace
+embedding (InsightFace `w600k_mbf`) → matching against known faces, or registering a new one → entry
+and exit events. Everything runs on the CPU with ONNX Runtime and OpenCV.
+
+The model weights, the commands, the output format and the event semantics are unchanged from the
+original repository. What changed is the pipeline around them: **8.6x faster on the reference video,
+91% less CPU time and 52% less peak memory, with identical events** (see [RESULTS.md](RESULTS.md)
+for the raw scorecards).
+
+## Machine these numbers come from
+
+| | |
+| --- | --- |
+| CPU | Intel Core i7-1255U — 2 P-cores + 8 E-cores, 10 physical / 12 logical threads, 15 W |
+| GPU | Intel UHD Graphics (integrated) — **not used**; everything is CPU-only |
+| RAM | 15.7 GB |
+| OS / Python | Windows 11, Python 3.12.10 |
+| Libraries | `numpy 2.3.5`, `onnxruntime 1.31.1`, `opencv-python-headless 4.14.0.94`, `onnx 1.23.2`, `psutil 7.2.2` (the pins in `requirements.txt`) |
+
+No CUDA, no GPU runtime, no paid service, no new dependency was added.
 
 ## Setup
 
@@ -32,6 +52,9 @@ python run.py --source data/record_20250620_190324.mp4 --config config.json --ou
 - If a live stream drops, it is reconnected.
 - Ctrl+C or SIGTERM stops cleanly at any time: pending events are written and `metrics.json` is saved.
 - Running again into an existing output directory continues it: known faces are loaded from `visitors.db`, so a returning visitor keeps their `face_id`.
+- A bad `config.json`, a missing model file or an unopenable video fails in milliseconds with an
+  `error: …` line naming the problem, and exit code 2 (config/paths) or 1 (runtime), instead of a
+  traceback halfway through a run.
 
 Speed figures for each run (FPS and per-frame latency) are written to `out/metrics.json`, described below.
 
@@ -61,10 +84,33 @@ The scorecard needs no labels and does not judge who was counted; it shows how f
 
 ## Configuration (`config.json`)
 
+This is the submitted configuration:
+
+```json
+{
+  "num_threads": 0,
+  "detection_frame_skip": 2,
+  "det_input_size": 640,
+  "det_conf": 0.5,
+  "min_face_px": 32,
+  "track_max_age_s": 1.0,
+  "exit_grace_s": 2.0,
+  "registration_min_quality": 0.5,
+  "match_threshold": 0.4,
+  "mirror_every": 2,
+  "prefetch_frames": 8,
+  "save_frames": false,
+  "models": {
+    "detector": "models/yolov8n-face.onnx",
+    "recognizer": "models/w600k_mbf.onnx"
+  }
+}
+```
+
 | Key | Meaning |
 | --- | --- |
 | `detection_frame_skip` | Run detection on every N-th frame (1 = every frame). |
-| `det_input_size` | Detector input size in pixels; a multiple of 32. |
+| `det_input_size` | Detector input size in pixels; a multiple of 32. Lower is faster and loses small faces. |
 | `det_conf` | Minimum detector confidence. |
 | `min_face_px` | Faces whose shorter side is smaller than this are ignored. |
 | `track_max_age_s` | Seconds a track is kept without a matching detection. |
@@ -72,7 +118,18 @@ The scorecard needs no labels and does not judge who was counted; it shows how f
 | `registration_min_quality` | Crop quality threshold (0–1). Quality is the lowest of detector score, face size, sharpness and frontalness. |
 | `exit_grace_s` | Grace period for exits, in seconds. |
 | `num_threads` | CPU threads for ONNX Runtime and OpenCV (0 = all cores). |
+| `mirror_every` | How often the mirror-image retry may run, counted in detection cycles where the direct pass found nothing. 1 = every such cycle (original behaviour); 2 halves the extra inference. |
+| `prefetch_frames` | Frames the reader may hold ahead of the frame loop. Bounds memory and queueing latency. |
+| `save_frames` | Also write a full-frame PNG per event into `logs/frames/`. Off by default: it is not part of the output format and each one is several MB. |
+| `detection_threads`, `recognition_threads` | Optional per-model override of `num_threads` (0 = use `num_threads`). |
 | `models` | Paths to the detector and recogniser ONNX files, relative to `config.json`. |
+
+Unknown keys are ignored, so an older `config.json` still runs. Every value is range-checked at
+startup (`vcount/config.py`); a bad one is reported with the key and the reason.
+
+`det_input_size` and `detection_frame_skip` are the two speed/recall knobs. Both are left at the
+original values: the speed in this repository comes from the engineering, not from trading away
+detections.
 
 ## Output (`--out` directory)
 
@@ -113,15 +170,18 @@ Unique visitors: `SELECT COUNT(*) FROM faces`. Embeddings are 512 float32 values
 {"frames_read": 4500, "frames_processed": 4500, "wall_s": 180.2, "fps": 24.97, "latency_ms_p50": 31.0, "latency_ms_p95": 58.0}
 ```
 
-Latency is per frame, from when the frame is read to when its processing finishes. `metrics.json` also has `latency_ms_max` (worst frame) and `fps_by_tenth` (throughput over each tenth of the run), which `eval.py` reads.
+Latency is per frame, from when the frame is read to when its processing finishes. `metrics.json` also has `latency_ms_max` (worst frame), `fps_by_tenth` (throughput over each tenth of the run), `startup_s` (process start to first frame), and `work` — how many detector calls, mirror retries, skipped retries and embeddings the run actually did, which is what explains a speed figure.
 
 ## Code
 
 ```
 run.py                  command line, signals, metrics.json
 eval.py                 the scorecard
+dashboard.py            optional local status dashboard (read-only, independent)
+vcount/config.py        config.json loading and validation
 vcount/source.py        video file and live stream input
-vcount/models.py        model loading and thread settings
+vcount/models.py        model loading
+vcount/runtime.py       ONNX Runtime session factory and thread settings
 vcount/detector.py      YOLOv8n-face detector
 vcount/align.py         face crops for the recogniser, and crop quality
 vcount/recognition.py   ArcFace embeddings and the face gallery
@@ -129,9 +189,110 @@ vcount/tracker.py       IoU tracker
 vcount/visits.py        entry and exit logic
 vcount/pipeline.py      the per-frame pipeline and the frame loop
 vcount/store.py         database, events.jsonl, events.log and crops
+scripts/bench_detect.py detector micro-benchmark (thread and input-size sweep)
+tests/                  pytest suite: schema, crash recovery, config, pipeline
 ```
+
+Per detection cycle: read frame → letterbox to `det_input_size` → detector → IoU tracker → for each
+track: align to 112x112, quality gate, ArcFace embedding, gallery match/register → entry/exit
+events → crops, database row, `events.jsonl` line, `events.log` line.
+
+## Engineering improvements
+
+Each one was measured before and after; the numbers are in [RESULTS.md](RESULTS.md).
+
+| Change | Why it mattered |
+| --- | --- |
+| One ONNX Runtime session per model for the whole run (`runtime.py`, `detector.py`) | The detector built a **new session inside every `detect()` call** — a full graph load, constant fold and kernel plan, **296 ms each**. This was the single largest cost. |
+| Session options: sequential execution, 1 inter-op thread, thread spinning off | Both models are one linear graph, so the parallel executor only added hand-offs; idle workers burned CPU between frames. Detection went 311 ms → 85 ms and CPU per detection dropped from 0.68 s to 0.38 s. |
+| Prefetch depth 48 → 8 frames (`prefetch_frames`) | The reader held 48 full-resolution 2688x1520 frames — **561 MB** of resident memory and seconds of queueing latency. Peak RSS 903 → 437 MB, p50 latency 8.8 s → 1.1 s, and throughput rose because the reader stopped competing with inference for cores. |
+| `mirror_every` (submitted value 2) | The mirror-image retry ran a second full inference on **68% of detection cycles** (513 of 751). Retrying every other empty cycle halves that while still retrying ~6 times a second on a face that is missed. |
+| Full-frame PNG per event removed from the default path (`save_frames`) | `logs/frames/*.png` is not in the output format and cost 12 MB of disk I/O per event. |
+| One SQLite transaction per frame, crops written before the commit, atomic crop writes (`store.py`) | Was one commit plus one `fsync` per event, per face and again per frame. Ordering now guarantees a committed row always has its image on disk. |
+| Buffered `events.log` writes | `logging.FileHandler` flushed one `write()` syscall per line; several lines per frame. Same format, one write per frame. |
+| Reused letterbox canvas and blob buffer, one crop per track per cycle | Removes a per-frame allocation and a duplicate crop copy. |
+| `config.json` validation, source opened before models, metrics always written, clean exit codes | A bad path fails in milliseconds; an interrupted run still leaves `metrics.json`; errors are messages, not tracebacks. |
+
+Deliberately **not** changed: model weights, `det_conf`, `detection_frame_skip`, `det_input_size`,
+`match_threshold`, `registration_min_quality`, gallery policy, alignment, tracker association,
+event semantics, the output schema, and the CLI.
+
+## Testing
+
+```bash
+python -m pytest tests -q                 # 40 tests, ~2 s, no model weights needed
+python scripts/bench_detect.py --source data/<video>.mp4 --frames 40 --sweep
+python eval.py --source data/<video>.mp4 --config config.json --out out/kill --kill-after 20
+```
+
+The suite covers the event schema the evaluator checks, crash recovery (`events.jsonl` reconciliation,
+a kill mid-frame, a dropped event when a crop cannot be written), config validation, the tracker and
+visit state machine, and the pipeline end to end with a fake detector and fake embedder — synthetic
+frames and fixed vectors, no personal data and no models.
+
+`--kill-after` is the real test: `eval.py` kills the run the moment it next writes to the database,
+inspects the output, reruns into the same directory and checks it again. It passes.
+
+Optional dashboard (never imports `vcount`, opens files read-only, shows aggregate counts only):
+
+```bash
+python dashboard.py --out out/ --baseline benchmarks/baseline_190324.json
+# http://127.0.0.1:8765
+```
+
+## Benchmark summary
+
+Two videos, same machine, same evaluator, before and after (full scorecards in
+`benchmarks/*.log` and `out/*/scorecard.json`):
+
+| Video | Metric | Original | Final | Change |
+| --- | --- | --- | --- | --- |
+| `record_20250620_190324.mp4` (2688x1520, 60 s) | Throughput | 1.49 fps | **12.81 fps** | **8.60×** |
+| | Wall time | 1021.8 s | 118.7 s | 8.6× faster |
+| | CPU-seconds | 6671.9 | 598.8 | −91% |
+| | Peak RAM | 908 MB | 436 MB | −52% |
+| | p95 latency | 50 282 ms | 1 018 ms | −98% |
+| | Events | 6 / 3 visitors, PASS | 6 / 3 visitors, PASS, 6/6 identical | unchanged |
+| `video_sample1.mp4` (3840x2160, 8 s) | Throughput | 2.96 fps | **12.62 fps** | **4.26×** |
+| | Wall time | 84.4 s | 21.7 s | 3.9× faster |
+| | CPU-seconds | 681.1 | 115.4 | −83% |
+| | Peak RAM | 1711 MB | 776 MB | −55% |
+| | p95 latency | 19 696 ms | 791 ms | −96% |
+| | Events | 12 / 6 visitors, PASS | 12 / 6 visitors, PASS, 12/12 identical | unchanged |
+
+## Known limitations
+
+- **Throughput still falls during a run** (14.35 → 10.69 fps over the 60 s video, −26%). That is
+  thermal: this is a 15 W laptop at 1.7 GHz base, and the trend is the same in the original code. On
+  a desktop CPU the absolute numbers will differ; the ratio between before and after is what the
+  engineering targets.
+- **`mirror_every: 2` is a small behavioural change**, kept because it was measured against the
+  original on three videos with identical events. A face that the direct pass misses on a given
+  cycle is now retried on the next one (≤ 0.08 s later at 25 fps and `detection_frame_skip: 2`),
+  which is far inside `track_max_age_s` (1.0 s), `exit_grace_s` (2.0 s) and the evaluator's 0.25 s
+  comparison tolerance. Setting it back to `1` restores the original behaviour exactly.
+- **Still slower than real time on this laptop** (0.51× at 25 fps). The remaining cost is the
+  detector itself, unchanged weights and unchanged input size.
+- **Parallel inference was considered and rejected.** Two concurrent detector sessions should in
+  principle use the idle cores (the run uses ~5 of 12), but the measurement attempt thrashed the
+  machine, so it was not shipped untested.
+- **Durability is guaranteed for a killed process, not for a power cut.** `PRAGMA synchronous=NORMAL`
+  and a flushed `events.jsonl` survive a `SIGKILL`/`TerminateProcess`; an OS crash mid-write could
+  need `visitors.db` restored from backup. This is documented in `vcount/store.py`.
+- **Detection recall is unchanged but not improved**: small or side-on faces are still missed exactly
+  as before, and the quality gate still refuses to register blurry crops.
+- The 60 s comparison uses the video the original README documents; the organisers' unseen videos,
+  cameras and hardware may shift the absolute numbers.
+
+## Sample output
+
+`samples/` holds the events, log and database rows of a real run on the reference video, without the
+face crops: they are photographs of real people from the supplied dataset and are not published.
+Regenerate everything, crops included, with the commands in [samples/README.md](samples/README.md).
 
 ## Model licences
 
 - `w600k_mbf.onnx` (InsightFace `buffalo_s`): InsightFace's pretrained models are available for **non-commercial research purposes only**. See https://github.com/deepinsight/insightface#license.
 - `yolov8n-face.onnx`: YOLOv8-face by derronqi (https://github.com/derronqi/yolov8-face), GPL-3.0, built on Ultralytics YOLOv8 (AGPL-3.0). The ONNX export comes from https://github.com/hpc203/yolov8-face-landmarks-opencv-dnn.
+
+This project is a part of a hackathon run by https://katomaran.com

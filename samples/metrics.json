@@ -1,0 +1,28 @@
+{
+  "frames_read": 1502,
+  "frames_processed": 1502,
+  "wall_s": 117.24,
+  "fps": 12.81,
+  "latency_ms_p50": 781.6,
+  "latency_ms_p95": 1017.5,
+  "latency_ms_max": 1105.8,
+  "fps_by_tenth": [
+    14.35,
+    17.31,
+    13.47,
+    11.77,
+    11.17,
+    10.71,
+    12.61,
+    18.52,
+    11.9,
+    10.69
+  ],
+  "work": {
+    "detector_calls": 751,
+    "embeddings": 46,
+    "mirror_calls": 254,
+    "mirror_skipped": 259
+  },
+  "startup_s": 0.26
+}

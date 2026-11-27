@@ -6,39 +6,19 @@ opened -- instead of failing halfway through a run with a KeyError or a silently
 import json
 from pathlib import Path
 
-# key -> (type, minimum, maximum, description). Bounds are inclusive; None means unbounded.
-SCHEMA = {
-    "num_threads": (int, 0, 256),
-    "detection_threads": (int, 0, 256),
-    "recognition_threads": (int, 0, 256),
-    "detection_frame_skip": (int, 1, 1000),
-    "det_input_size": (int, 64, 2048),
-    "det_conf": (float, 0.0, 1.0),
-    "min_face_px": (int, 0, 4096),
-    "track_max_age_s": (float, 0.0, 600.0),
-    "exit_grace_s": (float, 0.0, 600.0),
-    "registration_min_quality": (float, 0.0, 1.0),
-    "match_threshold": (float, -1.0, 1.0),
-    "mirror_every": (int, 1, 100),
-    "prefetch_frames": (int, 1, 512),
-    "save_frames": (bool, None, None),
-}
-
-DEFAULTS = {
-    "num_threads": 0,
-    "detection_threads": 0,
-    "recognition_threads": 0,
-    "detection_frame_skip": 2,
-    "det_input_size": 640,
-    "det_conf": 0.5,
-    "min_face_px": 32,
-    "track_max_age_s": 1.0,
-    "exit_grace_s": 2.0,
-    "registration_min_quality": 0.5,
-    "match_threshold": 0.4,
-    "mirror_every": 1,
-    "prefetch_frames": 8,
-    "save_frames": False,
+# key: (type, minimum, maximum, default). Bounds are inclusive; None means unbounded.
+SPEC = {
+    "num_threads": (int, 0, 256, 0),
+    "detection_frame_skip": (int, 1, 1000, 2),
+    "det_input_size": (int, 64, 2048, 640),
+    "det_conf": (float, 0.0, 1.0, 0.5),
+    "min_face_px": (int, 0, 4096, 32),
+    "track_max_age_s": (float, 0.0, 600.0, 1.0),
+    "exit_grace_s": (float, 0.0, 600.0, 2.0),
+    "registration_min_quality": (float, 0.0, 1.0, 0.5),
+    "match_threshold": (float, -1.0, 1.0, 0.4),
+    "mirror_every": (int, 1, 100, 1),
+    "prefetch_frames": (int, 1, 512, 8),
 }
 
 
@@ -58,11 +38,11 @@ def load_config(path):
     if not isinstance(raw, dict):
         raise ConfigError(f"config must be a JSON object: {path}")
 
-    cfg = dict(DEFAULTS)
+    cfg = {key: default for key, (_, _, _, default) in SPEC.items()}
     for key, value in raw.items():
-        if key != "models" and key not in SCHEMA:
-            continue  # unknown keys are ignored, so a newer config still runs on older code
-        cfg[key] = value
+        if key in SPEC:
+            cfg[key] = value
+        # unknown keys are ignored, so a newer config still runs on older code
     _check_values(cfg)
 
     models = raw.get("models")
@@ -80,13 +60,9 @@ def load_config(path):
 
 
 def _check_values(cfg):
-    for key, (typ, lo, hi) in SCHEMA.items():
+    for key, (typ, lo, hi, _) in SPEC.items():
         value = cfg[key]
-        if typ is bool:
-            if not isinstance(value, bool):
-                raise ConfigError(f"config.{key} must be true or false, got {value!r}")
-            continue
-        # JSON has no int/float distinction for whole numbers, so accept both for a float key.
+        # JSON has no int/float distinction for whole numbers, so a float key accepts an int.
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ConfigError(f"config.{key} must be a number, got {value!r}")
         if typ is int and float(value) != int(value):

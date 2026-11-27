@@ -31,7 +31,6 @@ def config(**overrides):
         "exit_grace_s": 1.0,
         "registration_min_quality": 0.5,
         "match_threshold": 0.4,
-        "save_frames": False,
     }
     cfg.update(overrides)
     return cfg

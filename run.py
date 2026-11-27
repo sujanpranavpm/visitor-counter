@@ -17,8 +17,6 @@ from vcount.pipeline import Pipeline, run
 from vcount.source import open_source
 from vcount.store import Store
 
-__all__ = ["main", "load_config"]
-
 
 def _install_signals(stop):
     """Ctrl+C / SIGTERM set `stop`, so the frame loop ends at a frame boundary with the output flushed."""
@@ -59,7 +57,7 @@ def main():
         # The source is opened before the models, so a bad path fails in milliseconds rather than
         # after a second of ONNX graph loading.
         source = open_source(args.source)
-        store = Store(out, save_frames=cfg["save_frames"])
+        store = Store(out)
         detector, embedder = load_models(cfg)
         pipeline = Pipeline(cfg, detector, embedder, store)
         startup_s = time.perf_counter() - started

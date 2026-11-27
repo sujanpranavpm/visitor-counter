@@ -80,17 +80,15 @@ class Pipeline:
         dets = [d for d in dets if d.size >= self.min_face_px]
         matched, new, removed = self.tracker.update(dets, t)
 
-        crops = {}  # one crop per track per detection cycle, shared by recognition and the event
         for tr in new:
-            crops[tr.track_id] = tr.first_crop = crop_face(frame, tr.det.bbox)
             self.log.info("t=%.2f tracking start track=%d bbox=%s", t, tr.track_id, tr.det.bbox.astype(int).tolist())
         for tr in removed:
             self.log.info("t=%.2f tracking lost track=%d face_id=%s", t, tr.track_id, tr.face_id)
 
         for tr in matched + new:
-            crop = crops.get(tr.track_id)
-            if crop is None:
-                crop = crops[tr.track_id] = crop_face(frame, tr.det.bbox)
+            crop = crop_face(frame, tr.det.bbox)  # taken once per track and shared by recognition
+            if tr.first_crop is None:  # a track's entry crop is the one from its first cycle
+                tr.first_crop = crop
             self._recognise(tr, frame, t, crop)
             if tr.face_id is None:
                 continue
@@ -99,10 +97,8 @@ class Pipeline:
             )
             if ev:
                 self.store.add_event(ev)
-                self.store.save_frame(frame, ev)
         for ev in self.visits.expire(t):
             self.store.add_event(ev)
-            self.store.save_frame(frame, ev)
         self.store.flush()
 
     def _recognise(self, tr, frame, t, crop):

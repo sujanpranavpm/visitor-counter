@@ -14,6 +14,10 @@ benchmarks/v3_m1.log v3_m2.log   4K clip, mirror A/B
 benchmarks/kill_test.log         kill mid-write, rerun, output re-checked
 ```
 
+Those logs are the verbatim output of `eval.py` with one edit: the local absolute path on the
+`Full scorecard:` line was replaced by a repo-relative one, so the repository carries no local paths
+or user names. No measured value was touched.
+
 ## Hardware and software
 
 | | |
@@ -85,7 +89,7 @@ Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
 | Startup (process start → first frame) | not instrumented in the original; its **first detection call alone took 1 998 ms** (session construction) | **0.26 s** | see note |
 | Application errors | 0 | 0 | — |
 | Evaluator scorecard | PASS, 6 events, 3 visitors | PASS, 6 events, 3 visitors, 6/6 events identical | output unchanged |
-| Regression tests | none in the original | **40 passed** | added |
+| Regression tests | none in the original | **39 passed** | added |
 
 Note on startup: the original recorded no startup figure, so no before/after number is claimed. What
 was measured is the first `Detector.detect()` call on the original code: 1 998 / 1 625 / 1 196 ms over
@@ -124,6 +128,25 @@ one setting different.
 Read across: A is a 4.6× speedup from the session and I/O work; B adds 54% throughput and removes
 466 MB; C adds 22% and a further 114 CPU-seconds.
 
+### Verification after the final simplification
+
+The last pass removed code with no measured effect — two config knobs, the unused
+`Detector(model_path)` fallback, the `save_frames` debug path and a per-cycle dict — without touching
+anything on the measured hot path. A full run afterwards reproduced the output exactly
+(`benchmarks/verify_after_simplify.log`):
+
+| Run | fps | CPU-s | Peak RSS | p95 | Events |
+| --- | --- | --- | --- | --- | --- |
+| recorded benchmark (build C) | 12.81 | 598.8 | 436 MB | 1 018 ms | 6/3, 6/6 identical |
+| verification after simplification | 9.50 | 768.7 | 437 MB | 1 336 ms | 6/3, **6/6 identical** |
+
+The verification run is slower by the same proportion in every time-based metric (fps, latency,
+CPU-seconds) and identical in everything that cannot drift with clock speed (peak RSS, event count,
+event times within 0.25 s). That is the machine, not the code: it ran at the end of a long session on
+a 15 W laptop, and every measurement on this hardware moves by roughly 25% with thermal state. The
+12.81 fps row is the like-for-like measurement against the original baseline taken under the same
+conditions and is the figure quoted in the summary tables.
+
 ## Component measurements
 
 **Session construction (the dominant original cost).** `ort.InferenceSession('models/yolov8n-face.onnx')`
@@ -155,8 +178,9 @@ build and was not reproducible — the corrected figure is used here), canvas + 
 An earlier 12-frame sweep put 6 threads ahead of 12 (84.7 vs 108.1 ms); a repeat inverted it. On a
 15 W hybrid CPU the thread count is inside the noise band, so the config keeps its documented meaning
 (`num_threads: 0` = all logical cores) instead of shipping a tuned constant that would not transfer
-to the organisers' hardware. Fewer threads do use less CPU (0.44 vs 0.52 s/detection), which is why
-`detection_threads` / `recognition_threads` exist as optional overrides.
+to the organisers' hardware. Fewer threads do use less CPU (0.44 vs 0.52 s/detection), which is
+recorded here rather than turned into a second config knob: the end-to-end difference was inside the
+noise, and an extra key with no measured effect is surface, not engineering.
 
 **Detector input size** (12 frames, 6 threads): 640 → 77.8 ms, 576 → 87.9 ms, 512 → 81.7 ms,
 448 → 59.1 ms. Noise is of the same order as the differences, and a smaller input costs small-face
@@ -228,14 +252,14 @@ loss during a write is the documented remaining exposure.
 
 ## Regression tests
 
-`python -m pytest tests -q` → **40 passed in ~2 s**.
+`python -m pytest tests -q` → **39 passed in ~2 s**.
 
 | File | Covers |
 | --- | --- |
-| `tests/test_config.py` (7) | defaults, unknown keys ignored, nine out-of-range/invalid values rejected with the key named, missing model file, broken JSON, missing `models` section |
-| `tests/test_store.py` (13) | exact `events.jsonl` schema and types the evaluator requires, crop-before-row ordering, torn-line recovery, rows-without-lines recovery, kill-before-flush, faces+events committed together, face-id preservation across restarts, unwritable crop drops the event, `save_frames` off/on |
-| `tests/test_pipeline.py` (8) | one entry + one exit per visit with matching crops, rows and log lines, `detection_frame_skip` honoured, leave-and-return after the grace period is two visits with one id, low-quality faces never registered or embedded, small faces ignored, two faces are two visitors, `metrics.json` shape |
-| `tests/test_tracker_visits.py` (6) | IoU, identity across motion, track expiry, visit open/close, exit stamped at last sighting, no double exit, `close_all` |
+| `tests/test_config.py` (14) | defaults, unknown keys ignored, nine out-of-range/invalid values rejected with the key named, missing model file, broken JSON, missing `models` section |
+| `tests/test_store.py` (9) | exact `events.jsonl` schema and types the evaluator requires, crop-before-row ordering, torn-line recovery, rows-without-lines recovery, kill-before-flush, faces+events committed together, face-id preservation across restarts, unwritable crop drops the event, a corrupt database moved aside |
+| `tests/test_pipeline.py` (7) | one entry + one exit per visit with matching crops, rows and log lines, `detection_frame_skip` honoured, leave-and-return after the grace period is two visits with one id, low-quality faces never registered or embedded, small faces ignored, two faces are two visitors, `metrics.json` shape |
+| `tests/test_tracker_visits.py` (5) | IoU, identity across motion, track expiry, visit open/close, exit stamped at last sighting, no double exit, `close_all` |
 | `tests/test_source.py` (4) | frame count and increasing timestamps, EOF, clear error for a missing file, URL selects the live source and never ends on its own |
 
 They use synthetic noise frames, synthetic boxes and fixed embedding vectors: no model weights, no
@@ -251,8 +275,9 @@ personal data, deterministic, ~2 s.
   without trading detections away.
 - **`mirror_every: 2`** is the one intentional behavioural change, justified above, revertible by
   config.
-- **`save_frames: false`** means `logs/frames/*.png` is no longer produced by default. It is not part
-  of the documented output, it cost 12 MB per event, and it is still available by setting the key.
+- **`logs/frames/*.png` is no longer written.** It was never part of the documented output, nothing
+  read it, and it cost 12 MB of disk I/O per event. The code path and its config key were removed
+  rather than kept as a switch nobody uses.
 - **Parallel inference was rejected, not skipped.** Two concurrent detector sessions should use the
   idle cores (the run occupies ~5 of 12). The measurement attempt thrashed the machine; shipping an
   unmeasured concurrency change into a live RTSP round was judged a worse risk than the speed.

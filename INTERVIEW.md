@@ -122,7 +122,7 @@ visitor, which the rules count as a failed run.
 | `add_face()` committed, `add_event()` committed, `flush()` committed again | one transaction per frame, committed once | 1 commit + 1 `fsync` per event/face became ≤1 commit per frame |
 | crops written *after* the DB commit and after the jsonl line | crops encoded and written **atomically (`.part` + rename) before** the commit | kills the window where a row or line points at a missing/partial JPEG |
 | `cv2.imwrite` per crop | `cv2.imencode` + `tofile` + `os.replace` | atomic, and no re-parse of the extension |
-| full-frame PNG per event (`save_frame`) | off by default (`save_frames`) | not part of the output format; 12 MB per event of pure I/O |
+| full-frame PNG per event (`save_frame`) | removed | not part of the output format, nothing read it, 12 MB per event of pure I/O |
 | `logging.FileHandler` (flush + write syscall per record) | `_FrameBufferedFile`, one write + flush per frame | same format, orders of magnitude fewer syscalls; still complete per frame |
 | `PRAGMA` defaults (`synchronous=FULL`) | `synchronous=NORMAL`, `busy_timeout=30 s` | process-kill durability is preserved without an fsync per commit |
 | a corrupt database crashed the run | moved to `visitors.db.corrupt-<ts>`, recreated, warning logged | no silent mixing of old and new rows |
@@ -234,7 +234,7 @@ I also used the `work` counters in `metrics.json` to confirm the pipeline actual
 | --- | --- | --- |
 | `mirror_every: 2` | event time may shift by one cycle (≤0.08 s) | halves 41% of the inferences; 3/3 videos identical |
 | `prefetch_frames: 8` | less slack for a bursty decoder | 466 MB and 7.7 s of p50 latency removed; a file is read faster than it is processed |
-| `save_frames: false` | `logs/frames/*.png` no longer produced | not in the output format, 12 MB per event |
+| PNG dump removed outright | `logs/frames/*.png` is never produced | not in the output format, unused, 12 MB per event |
 | `synchronous=NORMAL` | not power-loss safe | the requirement is surviving a killed process |
 | no thread tuning in config | maybe a few % left on the table | the sweep was inside the noise band; a constant tuned here would not transfer |
 | no parallel inference | ~2× potentially left | the experiment thrashed the machine; unmeasured concurrency in a live RTSP round is a worse risk |

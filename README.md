@@ -99,7 +99,6 @@ This is the submitted configuration:
   "match_threshold": 0.4,
   "mirror_every": 2,
   "prefetch_frames": 8,
-  "save_frames": false,
   "models": {
     "detector": "models/yolov8n-face.onnx",
     "recognizer": "models/w600k_mbf.onnx"
@@ -120,8 +119,6 @@ This is the submitted configuration:
 | `num_threads` | CPU threads for ONNX Runtime and OpenCV (0 = all cores). |
 | `mirror_every` | How often the mirror-image retry may run, counted in detection cycles where the direct pass found nothing. 1 = every such cycle (original behaviour); 2 halves the extra inference. |
 | `prefetch_frames` | Frames the reader may hold ahead of the frame loop. Bounds memory and queueing latency. |
-| `save_frames` | Also write a full-frame PNG per event into `logs/frames/`. Off by default: it is not part of the output format and each one is several MB. |
-| `detection_threads`, `recognition_threads` | Optional per-model override of `num_threads` (0 = use `num_threads`). |
 | `models` | Paths to the detector and recogniser ONNX files, relative to `config.json`. |
 
 Unknown keys are ignored, so an older `config.json` still runs. Every value is range-checked at
@@ -207,7 +204,7 @@ Each one was measured before and after; the numbers are in [RESULTS.md](RESULTS.
 | Session options: sequential execution, 1 inter-op thread, thread spinning off | Both models are one linear graph, so the parallel executor only added hand-offs; idle workers burned CPU between frames. Detection went 311 ms → 85 ms and CPU per detection dropped from 0.68 s to 0.38 s. |
 | Prefetch depth 48 → 8 frames (`prefetch_frames`) | The reader held 48 full-resolution 2688x1520 frames — **561 MB** of resident memory and seconds of queueing latency. Peak RSS 903 → 437 MB, p50 latency 8.8 s → 1.1 s, and throughput rose because the reader stopped competing with inference for cores. |
 | `mirror_every` (submitted value 2) | The mirror-image retry ran a second full inference on **68% of detection cycles** (513 of 751). Retrying every other empty cycle halves that while still retrying ~6 times a second on a face that is missed. |
-| Full-frame PNG per event removed from the default path (`save_frames`) | `logs/frames/*.png` is not in the output format and cost 12 MB of disk I/O per event. |
+| Full-frame PNG per event removed | `logs/frames/*.png` is not in the output format, nothing read it, and it cost 12 MB of disk I/O per event. |
 | One SQLite transaction per frame, crops written before the commit, atomic crop writes (`store.py`) | Was one commit plus one `fsync` per event, per face and again per frame. Ordering now guarantees a committed row always has its image on disk. |
 | Buffered `events.log` writes | `logging.FileHandler` flushed one `write()` syscall per line; several lines per frame. Same format, one write per frame. |
 | Reused letterbox canvas and blob buffer, one crop per track per cycle | Removes a per-frame allocation and a duplicate crop copy. |
@@ -220,7 +217,7 @@ event semantics, the output schema, and the CLI.
 ## Testing
 
 ```bash
-python -m pytest tests -q                 # 40 tests, ~2 s, no model weights needed
+python -m pytest tests -q                 # 39 tests, ~2 s, no model weights needed
 python scripts/bench_detect.py --source data/<video>.mp4 --frames 40 --sweep
 python eval.py --source data/<video>.mp4 --config config.json --out out/kill --kill-after 20
 ```

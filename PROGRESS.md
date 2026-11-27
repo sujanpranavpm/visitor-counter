@@ -69,7 +69,7 @@ p50/p95 latency 37 172/50 282 ms, PASS (6 events, 3 visitors).**
 
 Files modified: `vcount/detector.py`, `vcount/models.py`, `vcount/pipeline.py`, `vcount/store.py`,
 `run.py`, `config.json`, `.gitignore`.
-Files added: `vcount/runtime.py`, `vcount/config.py`, `tests/` (40 tests), `scripts/bench_detect.py`,
+Files added: `vcount/runtime.py`, `vcount/config.py`, `tests/` (39 tests), `scripts/bench_detect.py`,
 `dashboard.py`, `docs/DEMO.md`, `README.md`, `RESULTS.md`, `INTERVIEW.md`, `PROGRESS.md`,
 `benchmarks/`, `samples/`.
 
@@ -85,7 +85,7 @@ small-face recall), removing the mirror retry (could lose a visitor).
 - Final scorecard re-run against the saved baseline: **8.60x**, output unchanged.
 - Kill test (`--kill-after 20`): killed at a database write, output checked, rerun into the same
   `--out`, full check passes (6 events, 6/6 baseline events still matched).
-- `python -m pytest tests -q`: 40 passed.
+- `python -m pytest tests -q`: 39 passed.
 - Dashboard verified by starting it and exercising `/`, `/api/status` and a 404 path.
 - Documentation complete: README (setup, architecture, config, output, testing, benchmarks,
   limitations), RESULTS (scorecards, methodology, per-change evidence, reliability, trade-offs),

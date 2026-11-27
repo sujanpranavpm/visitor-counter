@@ -9,8 +9,6 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from .runtime import new_session
-
 REG_MAX = 16
 STRIDES = (8, 16, 32)
 PAD_VALUE = 114  # letterbox padding colour the model was trained with
@@ -28,16 +26,15 @@ class Detection:
 
 
 class Detector:
-    def __init__(self, model_path, input_size, conf, nms_iou=0.45, session=None, num_threads=0):
+    def __init__(self, session, input_size, conf, nms_iou=0.45):
         if input_size % 32:
             raise ValueError("det_input_size must be a multiple of 32")
-        self.model_path = model_path
         self.size = input_size
         self.conf = conf
         self.nms_iou = nms_iou
-        # One session for the whole run (see the module docstring).
-        self.session = session if session is not None else new_session(model_path, num_threads)
-        self.input_name = self.session.get_inputs()[0].name
+        # One session for the whole run, built by the caller (see the module docstring).
+        self.session = session
+        self.input_name = session.get_inputs()[0].name
         # The exported network has a fixed det_input_size x det_input_size input, so the anchor grids are
         # fixed too and are built once here.
         self.anchors = {}

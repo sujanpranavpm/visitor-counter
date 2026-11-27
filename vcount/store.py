@@ -77,18 +77,12 @@ class _FrameBufferedFile(logging.Handler):
 
 
 class Store:
-    def __init__(self, out_dir, save_frames=False):
+    def __init__(self, out_dir):
         self.out = Path(out_dir)
         self.out.mkdir(parents=True, exist_ok=True)
         if not self.out.is_dir():
             raise RuntimeError(f"output path is not a directory: {self.out}")
-        self.save_frames = save_frames
-        self.db = sqlite3.connect(self.out / "visitors.db", timeout=30.0)
-        self.db.execute("PRAGMA busy_timeout=30000")
-        # Commits do not fsync: safe for a killed process (the OS still holds the data), which is the
-        # failure mode that matters here, and it removes a disk flush from every frame.
-        self.db.execute("PRAGMA synchronous=NORMAL")
-        self._init_schema()
+        self.db = self._open_db()
         self._reconcile_jsonl()
         self.jsonl = open(self.out / "events.jsonl", "a", encoding="utf-8")
         self.pending = []  # [(crop path, db row tuple, jsonl dict, crop array)]
@@ -104,18 +98,28 @@ class Store:
         self._handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
         self.log.addHandler(self._handler)
 
-    def _init_schema(self):
+    def _open_db(self):
+        """Open the database and create its schema; a damaged file is moved aside, never mixed with new rows."""
+        db = sqlite3.connect(self.out / "visitors.db", timeout=30.0)
         try:
-            self.db.executescript(SCHEMA)
+            self._prepare(db)
+            return db
         except sqlite3.DatabaseError as err:
-            # A corrupt database file is moved aside instead of silently mixed with new rows.
-            self.db.close()
+            db.close()
             bad = self.out / f"visitors.db.corrupt-{datetime.now():%Y%m%d-%H%M%S}"
             os.replace(self.out / "visitors.db", bad)
-            self.db = sqlite3.connect(self.out / "visitors.db", timeout=30.0)
-            self.db.execute("PRAGMA synchronous=NORMAL")
-            self.db.executescript(SCHEMA)
             logging.getLogger("vcount").warning("visitors.db was unreadable (%s); moved to %s", err, bad.name)
+            fresh = sqlite3.connect(self.out / "visitors.db", timeout=30.0)
+            self._prepare(fresh)
+            return fresh
+
+    @staticmethod
+    def _prepare(db):
+        db.execute("PRAGMA busy_timeout=30000")
+        # Commits do not fsync: safe for a killed process (the OS still holds the data), which is the
+        # failure mode that matters here, and it removes a disk flush from every frame.
+        db.execute("PRAGMA synchronous=NORMAL")
+        db.executescript(SCHEMA)
 
     def _reconcile_jsonl(self):
         """After a crash: drop a torn last line, then re-append lines for committed rows that missed theirs.
@@ -225,14 +229,3 @@ class Store:
         self.jsonl.close()
         self.log.removeHandler(self._handler)
         self._handler.close()
-
-    def save_frame(self, frame, ev):
-        """Optional full-frame PNG per event, for debugging (`save_frames` in config.json, off by default).
-        It is not part of the documented output and each one is several MB, so it is not written unless asked."""
-        if not self.save_frames:
-            return
-        path = self.out / f"logs/frames/{datetime.now():%Y-%m-%d}/{ev.face_id}_{ev.event}_{ev.video_time_s:.2f}.png"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        ok, buf = cv2.imencode(".png", frame)
-        if ok:
-            buf.tofile(str(path))

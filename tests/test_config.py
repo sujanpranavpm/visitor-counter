@@ -32,8 +32,8 @@ def write_config(tmp_path, **overrides):
 
 def test_defaults_fill_optional_keys(tmp_path):
     cfg = load_config(write_config(tmp_path))
-    assert cfg["save_frames"] is False
-    assert cfg["detection_threads"] == 0
+    assert cfg["mirror_every"] == 1
+    assert cfg["prefetch_frames"] == 8
     assert Path(cfg["models"]["detector"]).name == "det.onnx"
     assert Path(cfg["models"]["detector"]).is_absolute()
 

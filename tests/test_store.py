@@ -157,16 +157,14 @@ def test_unwritable_crop_directory_drops_the_event_instead_of_faking_it(tmp_path
     assert "dropping event" in (tmp_path / "events.log").read_text()
 
 
-def test_save_frames_is_off_by_default(tmp_path):
+def test_corrupt_database_is_moved_aside(tmp_path):
+    """A damaged visitors.db must not be mixed with new rows: it is kept, renamed, and the run goes on."""
+    (tmp_path / "visitors.db").write_bytes(b"not a sqlite database at all")
     store = Store(tmp_path)
-    store.add_event(event())
-    store.save_frame(np.zeros((20, 20, 3), np.uint8), event())
-    store.close()
-    assert not (tmp_path / "logs" / "frames").exists()
-
-
-def test_save_frames_when_enabled(tmp_path):
-    store = Store(tmp_path, save_frames=True)
-    store.save_frame(np.zeros((20, 20, 3), np.uint8), event(face_id=9, t=0.5))
-    store.close()
-    assert list((tmp_path / "logs" / "frames").rglob("*.png"))
+    try:
+        store.add_event(event())
+    finally:
+        store.close()
+    assert len(read_events(tmp_path)) == 1
+    assert len(db_rows(tmp_path)) == 1
+    assert list(tmp_path.glob("visitors.db.corrupt-*")), "the damaged file must be kept, not deleted"

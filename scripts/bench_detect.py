@@ -46,7 +46,7 @@ def run(args):
     cfg = load_config(args.config)
     set_threads(args.threads if args.threads is not None else cfg["num_threads"])
     session = new_session(cfg["models"]["detector"], args.threads or os.cpu_count(), spinning=args.spinning)
-    det = Detector(cfg["models"]["detector"], args.size, cfg["det_conf"], session=session)
+    det = Detector(session, args.size, cfg["det_conf"])
     frames = [f for f in frames_from(args.source, args.frames) if f is not None]
     det.detect(frames[0])  # warm-up: first call allocates the arenas and faults in the weights
     times, cpu0 = [], time.process_time()

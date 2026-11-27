@@ -1,12 +1,19 @@
-"""YOLOv8n-face detector: boxes, scores and 5 landmarks (eyes, nose, mouth corners)."""
+"""YOLOv8n-face detector: boxes, scores and 5 landmarks (eyes, nose, mouth corners).
+
+The ONNX session is created once, in `Detector.__init__`, and reused for every frame. Building a
+session loads the graph, constant-folds it and plans its kernels (hundreds of milliseconds here), so
+doing it per frame -- as the original code did -- dominated the whole pipeline's runtime.
+"""
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
-import onnxruntime as ort
+
+from .runtime import new_session
 
 REG_MAX = 16
 STRIDES = (8, 16, 32)
+PAD_VALUE = 114  # letterbox padding colour the model was trained with
 
 
 @dataclass
@@ -21,13 +28,16 @@ class Detection:
 
 
 class Detector:
-    def __init__(self, model_path, input_size, conf, nms_iou=0.45):
+    def __init__(self, model_path, input_size, conf, nms_iou=0.45, session=None, num_threads=0):
         if input_size % 32:
             raise ValueError("det_input_size must be a multiple of 32")
         self.model_path = model_path
         self.size = input_size
         self.conf = conf
         self.nms_iou = nms_iou
+        # One session for the whole run (see the module docstring).
+        self.session = session if session is not None else new_session(model_path, num_threads)
+        self.input_name = self.session.get_inputs()[0].name
         # The exported network has a fixed det_input_size x det_input_size input, so the anchor grids are
         # fixed too and are built once here.
         self.anchors = {}
@@ -35,21 +45,34 @@ class Detector:
             n = input_size // s
             ys, xs = np.mgrid[0:n, 0:n]
             self.anchors[s] = np.stack([xs.ravel(), ys.ravel()], axis=1).astype(np.float32) + 0.5
+        # Reused preprocessing buffers: the canvas is padded once and the blob is written in place, so a
+        # detection allocates nothing but the resized frame.
+        self._canvas = np.full((input_size, input_size, 3), PAD_VALUE, np.uint8)
+        self._blob = np.empty((1, 3, input_size, input_size), np.float32)
+        self._padded = None
 
-    def detect(self, frame):
+    def _blob_from(self, frame):
+        """Letterbox `frame` to the model input and return the reused NCHW RGB float32 blob."""
         h, w = frame.shape[:2]
         scale = self.size / max(h, w)
         # INTER_AREA averages every source pixel; plain bilinear skips most of them at a 4x shrink and
         # aliases fine detail, which costs the detector its smallest faces.
         resized = cv2.resize(frame, (round(w * scale), round(h * scale)), interpolation=cv2.INTER_AREA)
         rh, rw = resized.shape[:2]
+        if (rh, rw) != self._padded:
+            self._canvas[:] = PAD_VALUE  # a different frame size leaves stale pixels in the pad
+            self._padded = (rh, rw)
+        self._canvas[:rh, :rw] = resized
+        # YOLO models are trained on RGB; the ::-1 reverses BGR to RGB. Equivalent to
+        # cv2.dnn.blobFromImage(canvas, 1/255.0, swapRB=True) but writes into the buffer we already own.
+        np.divide(self._canvas.transpose(2, 0, 1)[::-1], 255.0, out=self._blob[0], dtype=np.float32)
+        return self._blob
 
-        canvas = np.full((self.size, self.size, 3), 114, np.uint8)
-        canvas[:rh, :rw] = resized
-        # YOLO models are trained on RGB; swapRB converts the BGR frame.
-        blob = cv2.dnn.blobFromImage(canvas, 1 / 255.0, swapRB=True)
-        session = ort.InferenceSession(self.model_path, providers=["CPUExecutionProvider"])
-        outputs = session.run(None, {session.get_inputs()[0].name: blob})
+    def detect(self, frame):
+        h, w = frame.shape[:2]
+        scale = self.size / max(h, w)
+        blob = self._blob_from(frame)
+        outputs = self.session.run(None, {self.input_name: blob})
 
         boxes, scores, kpss = [], [], []
         for out in outputs:

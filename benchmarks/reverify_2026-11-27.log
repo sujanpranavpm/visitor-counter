@@ -1,0 +1,48 @@
+Re-verification of the submitted build, 2026-11-27.
+Two consecutive runs of eval.py on the reference video, same code as the 12.81 fps run.
+The host was NOT quiet: 41-53% CPU used by processes unrelated to this project, and the run was
+frozen for 58 s and 80 s at a time. Numbers below are verbatim; see RESULTS.md for why they do not
+replace the recorded benchmark.
+
+Command:
+  python eval.py --source data/record_20250620_190324.mp4 --config config.json --out out/coolN \
+      --baseline benchmarks/baseline_190324.json
+
+--- run 1 (out/cool1) ---
+
+1502 frames at 5.75 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         5.75 fps, 0.23x real time (video is 25.03 fps); over the run: first tenth 8.32 fps, last tenth 9.66 fps (+16%)
+                vs baseline: 3.86x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 1027.0 ms, p95 1837.0 ms, worst 58095.9 ms
+  CPU           735.9 CPU-seconds, 1.85 cores busy on average (15.4% of 12 logical cores)
+  Memory        peak 438 MB, growth during the run +390.5 MB (+85.01 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out/cool1/scorecard.json
+
+--- run 2 (out/cool2) ---
+
+1502 frames at 5.49 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         5.49 fps, 0.22x real time (video is 25.03 fps); over the run: first tenth 1.48 fps, last tenth 6.0 fps (+305%)
+                vs baseline: 3.68x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 949.6 ms, p95 2391.6 ms, worst 80743.9 ms
+  CPU           795.3 CPU-seconds, 2.89 cores busy on average (24.1% of 12 logical cores)
+  Memory        peak 437 MB, growth during the run +0.9 MB (+0.27 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out/cool2/scorecard.json
+
+--- work counters, both runs (from metrics.json) ---
+
+  detector_calls 751, embeddings 46, mirror_calls 254, mirror_skipped 259
+
+Identical to the recorded 12.81 fps run, i.e. the same amount of work was done.
+
+A third and fourth run were started and abandoned: the host froze for over a minute mid-run and the
+connection to the machine dropped, killing the process. They produced no scorecard.

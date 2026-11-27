@@ -12,6 +12,7 @@ benchmarks/v2_m1.log v2_m2.log   second 60 s video, mirror A/B
 benchmarks/v3_base.log           original code, 4K clip (run from a clean worktree of c1831b6)
 benchmarks/v3_m1.log v3_m2.log   4K clip, mirror A/B
 benchmarks/kill_test.log         kill mid-write, rerun, output re-checked
+benchmarks/reverify_2026-11-27.log  re-run of the submitted build on a busy host (see below)
 ```
 
 Those logs are the verbatim output of `eval.py` with one edit: the local absolute path on the
@@ -146,6 +147,34 @@ event times within 0.25 s). That is the machine, not the code: it ran at the end
 a 15 W laptop, and every measurement on this hardware moves by roughly 25% with thermal state. The
 12.81 fps row is the like-for-like measurement against the original baseline taken under the same
 conditions and is the figure quoted in the summary tables.
+
+### Re-verification attempt, 2026-11-27 — inconclusive for wall time
+
+The submitted build was re-run twice, back to back, after the machine had been left idle to cool:
+**5.75 fps and 5.49 fps** against the recorded 12.81 (`benchmarks/reverify_2026-11-27.log`). That is
+a 3.7–3.9× speedup over the baseline rather than 8.6×, and it is **not** a regression — the host was
+not quiet:
+
+- 41–53% of the CPU was held by processes unrelated to this project throughout, with nothing of ours
+  running, and total CPU sat at 1169% of a possible 1200% during the first run;
+- both runs were frozen mid-frame for **58 s** and **80 s** (worst-case frame latency), dropping one
+tenth of the video to 1.48–1.67 fps. The freezes repeat at different points in the video but at a
+  similar wall-clock interval, i.e. they are host-side, not video-content-dependent;
+- CPU-seconds per run rose 23–33% (735.9 and 795.3 against 598.8) while the work actually performed
+  was byte-identical: `detector_calls 751, embeddings 46, mirror_calls 254, mirror_skipped 259` in
+  both runs and in the recorded one. Lower effective clock speed, not more work;
+- the output was unchanged in both runs: PASS, 6 events, 3 visitors, **6 of 6 events matched** the
+  baseline, same crops, rows and log lines.
+
+So the re-run re-confirms the part that a refactor could have broken — behaviour is identical and the
+work performed is identical — and cannot re-confirm the wall-clock ratio, because the machine it was
+measured on is no longer in the state the original numbers were taken in. The 8.6× stands as measured
+and is unchanged. As a contention-resistant lower bound, CPU work per run is still 6671.9 / 795.3 =
+**8.4×** less than the original's on this degraded host, against 11.1× on a quiet one.
+
+If you want a fresh number on your own hardware, run the two scorecards back to back with nothing
+else open — `eval.py` with `--save-baseline` on `c1831b6`, then on this build — and compare the
+`vs baseline` line rather than the absolute fps.
 
 ## Component measurements
 

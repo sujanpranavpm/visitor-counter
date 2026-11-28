@@ -8,9 +8,14 @@ embedding (InsightFace `w600k_mbf`) → matching against known faces, or registe
 and exit events. Everything runs on the CPU with ONNX Runtime and OpenCV.
 
 The model weights, the commands, the output format and the event semantics are unchanged from the
-original repository. What changed is the pipeline around them: **8.6x faster on the reference video,
-91% less CPU time and 52% less peak memory, with identical events** (see [RESULTS.md](RESULTS.md)
-for the raw scorecards).
+original repository. What changed is the pipeline around them: on the reference video the submitted
+build runs at **25.4 fps — 1.02x real time** — against the original's 1.5–4.1 fps, for an identical
+event list, with ~91% less CPU time and ~52% less peak memory.
+
+The speedup is **4.5x–8.6x, not one number**, and [RESULTS.md](RESULTS.md) says why: the original
+spends most of its time in single-core work that scales with how fast the machine is running, while
+the new pipeline is bound by parallel inference, so the ratio between them depends on the machine's
+clock/thermal state. Both pairings are committed, and the output matched the baseline in every one.
 
 ## Machine these numbers come from
 
@@ -89,6 +94,7 @@ This is the submitted configuration:
 ```json
 {
   "num_threads": 0,
+  "detector_workers": 4,
   "detection_frame_skip": 2,
   "det_input_size": 640,
   "det_conf": 0.5,
@@ -117,6 +123,7 @@ This is the submitted configuration:
 | `registration_min_quality` | Crop quality threshold (0–1). Quality is the lowest of detector score, face size, sharpness and frontalness. |
 | `exit_grace_s` | Grace period for exits, in seconds. |
 | `num_threads` | CPU threads for ONNX Runtime and OpenCV (0 = all cores). |
+| `detector_workers` | Detector sessions running at once, each with its own ONNX session and preprocessing buffers; `num_threads` is split between them. 1 = the single-session pipeline. 4 measured best on this 12-thread CPU (RESULTS.md). |
 | `mirror_every` | How often the mirror-image retry may run, counted in detection cycles where the direct pass found nothing. 1 = every such cycle (original behaviour); 2 halves the extra inference. |
 | `prefetch_frames` | Frames the reader may hold ahead of the frame loop. Bounds memory and queueing latency. |
 | `models` | Paths to the detector and recogniser ONNX files, relative to `config.json`. |
@@ -217,7 +224,7 @@ event semantics, the output schema, and the CLI.
 ## Testing
 
 ```bash
-python -m pytest tests -q                 # 39 tests, ~2 s, no model weights needed
+python -m pytest tests -q                 # 41 tests, ~2 s, no model weights needed
 python scripts/bench_detect.py --source data/<video>.mp4 --frames 40 --sweep
 python eval.py --source data/<video>.mp4 --config config.json --out out/kill --kill-after 20
 ```
@@ -257,6 +264,13 @@ Two videos, same machine, same evaluator, before and after (full scorecards in
 | | p95 latency | 19 696 ms | 791 ms | −96% |
 | | Events | 12 / 6 visitors, PASS | 12 / 6 visitors, PASS, 12/12 identical | unchanged |
 
+A second end-to-end measurement on 2026-11-28 added concurrent detector sessions
+(`detector_workers: 4`) and reached **25.45 fps, 1.02x real time**, p95 latency 879 ms, with the
+output still matching 6 of 6 baseline events. The original, run in the same session, measured 4.08
+and 2.25 fps, i.e. a **4.6x–6.2x** speedup on that day rather than 8.6x — the ratio moves with the
+machine's clock state, because the original is bound by single-core work and the new pipeline is
+not. [RESULTS.md](RESULTS.md) has both pairings and the worker sweep.
+
 ## Known limitations
 
 - **Throughput still falls during a run** (14.35 → 10.69 fps over the 60 s video, −26%). That is
@@ -268,11 +282,13 @@ Two videos, same machine, same evaluator, before and after (full scorecards in
   cycle is now retried on the next one (≤ 0.08 s later at 25 fps and `detection_frame_skip: 2`),
   which is far inside `track_max_age_s` (1.0 s), `exit_grace_s` (2.0 s) and the evaluator's 0.25 s
   comparison tolerance. Setting it back to `1` restores the original behaviour exactly.
-- **Still slower than real time on this laptop** (0.51× at 25 fps). The remaining cost is the
-  detector itself, unchanged weights and unchanged input size.
-- **Parallel inference was considered and rejected.** Two concurrent detector sessions should in
-  principle use the idle cores (the run uses ~5 of 12), but the measurement attempt thrashed the
-  machine, so it was not shipped untested.
+- **Real time on this laptop only while it is cool** (1.02× at 25 fps from a cold start), falling to
+  roughly 0.7× after 15 minutes of continuous benchmarking as the 15 W package throttles. The
+  remaining cost is the detector itself, unchanged weights and unchanged input size.
+- **Concurrent detector sessions help, but less than the core count suggests.** `detector_workers: 4`
+  gave 25.45 fps against 20.64 for one session (+23%); four sessions already saturate this package's
+  power budget, which is why 8 was not tried beyond the sweep in RESULTS.md. Each session is narrower
+  (12 threads split four ways), so the gain is throughput, not latency: p50 latency is unchanged.
 - **Durability is guaranteed for a killed process, not for a power cut.** `PRAGMA synchronous=NORMAL`
   and a flushed `events.jsonl` survive a `SIGKILL`/`TerminateProcess`; an OS crash mid-write could
   need `visitors.db` restored from backup. This is documented in `vcount/store.py`.

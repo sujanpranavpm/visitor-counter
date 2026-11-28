@@ -1,0 +1,79 @@
+Original and final, paired in one session, 2026-11-28.
+
+The 8.6x in RESULTS.md pairs two runs from one earlier session. This is the same pairing done
+today: the original code from a clean worktree of c1831b6, and the submitted build, run next to
+each other. Both were also run in the other order, because this laptop throttles hard during a long
+run and the second run of a pair is always the hotter one.
+
+Order: original (1) -> final, 3 workers -> final, 4 workers -> original (2) -> final, 4 workers.
+
+--- original c1831b6, run 1 ---
+
+1502 frames at 4.08 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         4.08 fps, 0.16x real time (video is 25.03 fps); over the run: first tenth 6.24 fps, last tenth 4.14 fps (-34%)
+  Latency       per frame: typical (p50) 11524.3 ms, p95 18679.9 ms, worst 27142.9 ms
+  CPU           3038.2 CPU-seconds, 8.23 cores busy on average (68.6% of 12 logical cores)
+  Memory        peak 910 MB, growth during the run -8.1 MB (-1.88 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+
+Full scorecard: out\today_orig\scorecard.json
+
+--- final, detector_workers 3, against run 1 ---
+
+1502 frames at 18.56 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         18.56 fps, 0.74x real time (video is 25.03 fps); over the run: first tenth 20.81 fps, last tenth 16.94 fps (-19%)
+                vs baseline: 4.55x the baseline's 4.08 fps
+  Latency       per frame: typical (p50) 631.1 ms, p95 997.8 ms, worst 1146.8 ms
+  CPU           578.0 CPU-seconds, 7.05 cores busy on average (58.7% of 12 logical cores)
+  Memory        peak 584 MB, growth during the run +7.2 MB (+7.49 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\final_vs_today\scorecard.json
+
+--- final, detector_workers 4, against run 1 ---
+
+1502 frames at 17.13 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         17.13 fps, 0.68x real time (video is 25.03 fps); over the run: first tenth 18.69 fps, last tenth 14.95 fps (-20%)
+                vs baseline: 4.2x the baseline's 4.08 fps
+  Latency       per frame: typical (p50) 701.2 ms, p95 1322.0 ms, worst 1499.5 ms
+  CPU           565.9 CPU-seconds, 6.38 cores busy on average (53.1% of 12 logical cores)
+  Memory        peak 642 MB, growth during the run -0.0 MB (-0.00 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w4d\scorecard.json
+
+--- original c1831b6, run 2 ---
+
+1502 frames at 2.25 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         2.25 fps, 0.09x real time (video is 25.03 fps); over the run: first tenth 2.27 fps, last tenth 2.09 fps (-8%)
+  Latency       per frame: typical (p50) 23402.4 ms, p95 28728.1 ms, worst 31832.5 ms
+  CPU           5259.9 CPU-seconds, 7.84 cores busy on average (65.3% of 12 logical cores)
+  Memory        peak 912 MB, growth during the run -1.9 MB (-0.24 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+
+Full scorecard: out\today_orig2\scorecard.json
+
+--- final, detector_workers 4, against run 2 ---
+
+1502 frames at 13.88 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         13.88 fps, 0.55x real time (video is 25.03 fps); over the run: first tenth 12.58 fps, last tenth 13.54 fps (+8%)
+                vs baseline: 6.17x the baseline's 2.25 fps
+  Latency       per frame: typical (p50) 859.5 ms, p95 1651.6 ms, worst 2093.9 ms
+  CPU           650.0 CPU-seconds, 5.85 cores busy on average (48.8% of 12 logical cores)
+  Memory        peak 644 MB, growth during the run +13.1 MB (+10.13 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w4e\scorecard.json

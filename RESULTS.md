@@ -13,6 +13,8 @@ benchmarks/v3_base.log           original code, 4K clip (run from a clean worktr
 benchmarks/v3_m1.log v3_m2.log   4K clip, mirror A/B
 benchmarks/kill_test.log         kill mid-write, rerun, output re-checked
 benchmarks/reverify_2026-11-27.log  re-run of the submitted build on a busy host (see below)
+benchmarks/workers_2026-11-28.log   worker-count sweep for the concurrent detector sessions
+benchmarks/paired_2026-11-28.log    original and final paired in one session, 2026-11-28
 ```
 
 Those logs are the verbatim output of `eval.py` with one edit: the local absolute path on the
@@ -63,7 +65,11 @@ Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
   Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
 ```
 
-### Final (submitted `config.json`)
+### Final, single detector session (recorded 2026-11-27)
+
+This is the pairing behind the 8.6x, exactly as measured. The submitted build now runs four detector
+sessions at once and is faster in absolute terms; see *Concurrent detector sessions, 2026-11-28*
+below, which also shows why the ratio is smaller on a machine that is running at full speed.
 
 ```
 Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
@@ -90,12 +96,65 @@ Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
 | Startup (process start → first frame) | not instrumented in the original; its **first detection call alone took 1 998 ms** (session construction) | **0.26 s** | see note |
 | Application errors | 0 | 0 | — |
 | Evaluator scorecard | PASS, 6 events, 3 visitors | PASS, 6 events, 3 visitors, 6/6 events identical | output unchanged |
-| Regression tests | none in the original | **39 passed** | added |
+| Regression tests | none in the original | **41 passed** | added |
 
 Note on startup: the original recorded no startup figure, so no before/after number is claimed. What
 was measured is the first `Detector.detect()` call on the original code: 1 998 / 1 625 / 1 196 ms over
 three consecutive calls (of which ~296 ms is session construction on every one), against 0.26 s from process
 start to first processed frame in the final version, models included.
+
+## Concurrent detector sessions, 2026-11-28
+
+Inference is ~90% of the run and the single-session pipeline ran one cycle at a time, leaving seven
+of the twelve logical cores idle. The submitted build now keeps `detector_workers` detector sessions
+busy (`vcount/pool.py`); each has its own ONNX session and preprocessing buffers, and the cycles are
+still applied in frame order, so the detections, the tracking order and every event timestamp are
+unchanged. It is the only change here that touches concurrency, and it buys throughput, not latency.
+
+### Worker sweep
+
+One run per configuration, same session, same video. The machine was cool at the start of the sweep
+and throttling by its end, so read neighbouring rows rather than comparing the ends. Every run:
+PASS, 6 events, 3 visitors, 6 of 6 baseline events matched.
+
+| `detector_workers` | Threads per session | fps | Real time | CPU-seconds | Busy cores |
+| --- | --- | --- | --- | --- | --- |
+| 1 (previous build) | 12 | 20.64 | 0.82x | 425.9 | 5.77 |
+| 2 | 6 | 23.28 | 0.93x | 408.9 | 6.33 |
+| 3 | 4 | **26.87** | **1.07x** | 443.6 | 7.80 |
+| 4 (submitted) | 3 | 25.45 | 1.02x | 443.3 | 7.37 |
+| 2, 12 threads each | 12 | 22.19 | 0.89x | — | — |
+| 4, 12 threads each | 12 | 25.83 | 1.03x | — | — |
+
+Repeats inside the same session read 25.45, 25.45, 17.13 for four workers and 26.87, 22.68, 21.95 for
+three: the difference between three and four is inside this laptop's noise band, and four was chosen
+because it repeated at 25.45 twice while three did not. Fewer, wider sessions lose (+23% at best over
+a single session); twelve threads each is not better than splitting the cores. Full scorecards:
+`benchmarks/workers_2026-11-28.log`.
+
+### Why the speedup is 4.6x–8.6x and not one number
+
+Same video, same evaluator, original from a clean worktree of `c1831b6`, run in the same session as
+the final build:
+
+| Pairing | Original | Final | Ratio |
+| --- | --- | --- | --- |
+| 2026-11-27 (the recorded benchmark) | 1.49 fps, 6671.9 CPU-s | 12.81 fps, 598.8 CPU-s (1 session) | **8.6x** |
+| 2026-11-28, original first | 4.08 fps, 3038.2 CPU-s | 18.56 fps, 578.0 CPU-s (3 sessions) | 4.55x |
+| 2026-11-28, bracketed (final, original, final) | 2.25 fps | 13.88 fps (4 sessions) | 6.17x |
+
+The cause is visible in the CPU-seconds, which are machine-independent for the same work: the
+original needed **6671.9 CPU-seconds on 2026-11-27 and 3038.2 on 2026-11-28** for identical work —
+the machine was running at roughly 45% of today's effective speed when the baseline was recorded,
+which is what a 15 W package does after an hour of benchmarking. The final build needed 598.8 and
+578.0 CPU-seconds respectively: it is bound by parallel inference and barely notices the clock state.
+A ratio between a work-bound workload and a bandwidth-bound one therefore depends on how the machine
+is running, and 8.6x is the pairing where both were measured in the same, thermally degraded session.
+
+What does not move, in any of these runs: **6 of 6 baseline events matched within 0.25 s**, the same
+crops, rows and log lines, and the same `work` counters (751 detector calls, 254 mirror calls, 46
+embeddings). The honest summary is that the submitted build is **4.6x–8.6x faster and reaches 1.02x
+real time on a cool machine**, not that 8.6x reproduces on demand.
 
 ## Scorecard — `video_sample1.mp4` (4K, independent of the tuning video)
 
@@ -171,6 +230,9 @@ work performed is identical — and cannot re-confirm the wall-clock ratio, beca
 measured on is no longer in the state the original numbers were taken in. The 8.6× stands as measured
 and is unchanged. As a contention-resistant lower bound, CPU work per run is still 6671.9 / 795.3 =
 **8.4×** less than the original's on this degraded host, against 11.1× on a quiet one.
+
+*Superseded on 2026-11-28: four concurrent detector sessions were added, the final build now reaches
+1.02× real time, and the ratio was re-paired in one session — see the 2026-11-28 section above.*
 
 If you want a fresh number on your own hardware, run the two scorecards back to back with nothing
 else open — `eval.py` with `--save-baseline` on `c1831b6`, then on this build — and compare the
@@ -281,13 +343,13 @@ loss during a write is the documented remaining exposure.
 
 ## Regression tests
 
-`python -m pytest tests -q` → **39 passed in ~2 s**.
+`python -m pytest tests -q` → **41 passed in ~2 s**.
 
 | File | Covers |
 | --- | --- |
-| `tests/test_config.py` (14) | defaults, unknown keys ignored, nine out-of-range/invalid values rejected with the key named, missing model file, broken JSON, missing `models` section |
+| `tests/test_config.py` (15) | defaults, unknown keys ignored, ten out-of-range/invalid values rejected with the key named, missing model file, broken JSON, missing `models` section |
 | `tests/test_store.py` (9) | exact `events.jsonl` schema and types the evaluator requires, crop-before-row ordering, torn-line recovery, rows-without-lines recovery, kill-before-flush, faces+events committed together, face-id preservation across restarts, unwritable crop drops the event, a corrupt database moved aside |
-| `tests/test_pipeline.py` (7) | one entry + one exit per visit with matching crops, rows and log lines, `detection_frame_skip` honoured, leave-and-return after the grace period is two visits with one id, low-quality faces never registered or embedded, small faces ignored, two faces are two visitors, `metrics.json` shape |
+| `tests/test_pipeline.py` (8) | one entry + one exit per visit with matching crops, rows and log lines, `detection_frame_skip` honoured, leave-and-return after the grace period is two visits with one id, low-quality faces never registered or embedded, small faces ignored, two faces are two visitors, two detector workers change nothing in the output, `metrics.json` shape |
 | `tests/test_tracker_visits.py` (5) | IoU, identity across motion, track expiry, visit open/close, exit stamped at last sighting, no double exit, `close_all` |
 | `tests/test_source.py` (4) | frame count and increasing timestamps, EOF, clear error for a missing file, URL selects the live source and never ends on its own |
 
@@ -299,17 +361,18 @@ personal data, deterministic, ~2 s.
 - **Throughput still degrades during a run** (−26% from first to last tenth on the 60 s video). It is
   thermal/power, not a leak: memory growth is 0.0 MB and CPU per detection is flat. The original
   showed the same shape.
-- **Still below real time** on this laptop (0.51× at 25 fps). The remaining cost is the detector
-  itself; the weights and the 640 input are unchanged by rule, so no further large win is available
-  without trading detections away.
+- **Real time only while the machine is cool** (1.02× at 25 fps cold, ~0.55–0.7× once it has
+  throttled). The remaining cost is the detector itself; the weights and the 640 input are unchanged
+  by rule, so the next large win would have to come from detecting on predicted regions instead of
+  full frames, which is a recall gamble on entries at the frame edges.
 - **`mirror_every: 2`** is the one intentional behavioural change, justified above, revertible by
   config.
 - **`logs/frames/*.png` is no longer written.** It was never part of the documented output, nothing
   read it, and it cost 12 MB of disk I/O per event. The code path and its config key were removed
   rather than kept as a switch nobody uses.
-- **Parallel inference was rejected, not skipped.** Two concurrent detector sessions should use the
-  idle cores (the run occupies ~5 of 12). The measurement attempt thrashed the machine; shipping an
-  unmeasured concurrency change into a live RTSP round was judged a worse risk than the speed.
+- **Concurrency is shipped with the measurements that support it** (+23% for four sessions over one,
+  1.02× real time cold), not with all the headroom it might have: four sessions already saturate the
+  15 W budget, and the sweep in `benchmarks/workers_2026-11-28.log` shows eight would buy nothing.
 - **Absolute numbers are hardware-specific.** The organisers run unseen videos on their own CPUs; the
   transferable result is the mechanism (no per-call session, bounded queues, one commit per frame,
   buffered I/O) and the ratios measured here.

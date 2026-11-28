@@ -1,0 +1,159 @@
+Concurrent detector workers, 2026-11-28.
+
+One run per configuration on the reference video, in the order below (the machine was cooling at
+the start of the session and thermally throttled towards its end, so absolute fps falls as you
+read down; compare neighbouring rows, not the ends). Every row: PASS, 6 events, 3 visitors, 6 of 6
+baseline events matched.
+
+  python eval.py --source data/record_20250620_190324.mp4 --config <cfg> --out out/<name> \
+      --baseline benchmarks/baseline_190324.json
+
+--- detector_workers 1 (the previous build's behaviour) ---
+
+1502 frames at 20.64 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         20.64 fps, 0.82x real time (video is 25.03 fps); over the run: first tenth 22.76 fps, last tenth 18.68 fps (-18%)
+                vs baseline: 13.85x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 468.6 ms, p95 636.8 ms, worst 774.0 ms
+  CPU           425.9 CPU-seconds, 5.77 cores busy on average (48.1% of 12 logical cores)
+  Memory        peak 438 MB, growth during the run +0.2 MB (+0.27 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w1\scorecard.json
+
+--- detector_workers 2 ---
+
+1502 frames at 23.28 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         23.28 fps, 0.93x real time (video is 25.03 fps); over the run: first tenth 23.91 fps, last tenth 21.44 fps (-10%)
+                vs baseline: 15.62x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 489.6 ms, p95 783.3 ms, worst 1010.2 ms
+  CPU           414.3 CPU-seconds, 6.34 cores busy on average (52.8% of 12 logical cores)
+  Memory        peak 510 MB, growth during the run +3.4 MB (+4.42 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w2\scorecard.json
+
+--- detector_workers 3 ---
+
+1502 frames at 26.87 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         26.87 fps, 1.07x real time (video is 25.03 fps); over the run: first tenth 31.13 fps, last tenth 22.0 fps (-29%)
+                vs baseline: 18.03x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 421.3 ms, p95 696.1 ms, worst 1037.7 ms
+  CPU           443.6 CPU-seconds, 7.8 cores busy on average (65.0% of 12 logical cores)
+  Memory        peak 584 MB, growth during the run +5.5 MB (+8.24 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w3\scorecard.json
+
+--- detector_workers 4 ---
+
+1502 frames at 23.35 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         23.35 fps, 0.93x real time (video is 25.03 fps); over the run: first tenth 25.84 fps, last tenth 23.16 fps (-10%)
+                vs baseline: 15.67x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 492.1 ms, p95 939.5 ms, worst 1148.0 ms
+  CPU           451.2 CPU-seconds, 6.89 cores busy on average (57.4% of 12 logical cores)
+  Memory        peak 639 MB, growth during the run +0.6 MB (+0.80 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w4\scorecard.json
+
+--- detector_workers 2, 12 intra-op threads each (oversubscribed) ---
+
+1502 frames at 22.19 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         22.19 fps, 0.89x real time (video is 25.03 fps); over the run: first tenth 22.49 fps, last tenth 20.77 fps (-8%)
+                vs baseline: 14.89x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 466.0 ms, p95 797.4 ms, worst 1013.4 ms
+  CPU           462.5 CPU-seconds, 6.73 cores busy on average (56.1% of 12 logical cores)
+  Memory        peak 521 MB, growth during the run -0.2 MB (-0.31 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w2x12\scorecard.json
+
+--- detector_workers 4, 12 intra-op threads each (oversubscribed) ---
+
+1502 frames at 25.83 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         25.83 fps, 1.03x real time (video is 25.03 fps); over the run: first tenth 27.92 fps, last tenth 25.38 fps (-9%)
+                vs baseline: 17.34x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 379.5 ms, p95 831.3 ms, worst 1147.4 ms
+  CPU           485.5 CPU-seconds, 8.2 cores busy on average (68.3% of 12 logical cores)
+  Memory        peak 658 MB, growth during the run +53.7 MB (+77.91 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w4x12\scorecard.json
+
+--- detector_workers 4, repeat ---
+
+1502 frames at 25.45 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         25.45 fps, 1.02x real time (video is 25.03 fps); over the run: first tenth 30.58 fps, last tenth 20.86 fps (-32%)
+                vs baseline: 17.08x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 432.9 ms, p95 942.9 ms, worst 1327.4 ms
+  CPU           428.8 CPU-seconds, 7.14 cores busy on average (59.5% of 12 logical cores)
+  Memory        peak 644 MB, growth during the run +0.1 MB (+0.12 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w4b\scorecard.json
+
+--- detector_workers 3, repeat ---
+
+1502 frames at 21.95 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         21.95 fps, 0.88x real time (video is 25.03 fps); over the run: first tenth 26.3 fps, last tenth 22.22 fps (-16%)
+                vs baseline: 14.73x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 513.5 ms, p95 867.5 ms, worst 1270.8 ms
+  CPU           494.1 CPU-seconds, 7.11 cores busy on average (59.2% of 12 logical cores)
+  Memory        peak 582 MB, growth during the run +4.5 MB (+5.54 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w3b\scorecard.json
+
+--- detector_workers 4, repeat (the submitted configuration) ---
+
+1502 frames at 25.45 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         25.45 fps, 1.02x real time (video is 25.03 fps); over the run: first tenth 27.36 fps, last tenth 22.39 fps (-18%)
+                vs baseline: 17.08x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 469.1 ms, p95 878.7 ms, worst 1040.3 ms
+  CPU           443.3 CPU-seconds, 7.37 cores busy on average (61.5% of 12 logical cores)
+  Memory        peak 645 MB, growth during the run +1.2 MB (+1.75 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w4c\scorecard.json
+
+--- detector_workers 3, repeat ---
+
+1502 frames at 22.68 fps, 3 unique visitors
+
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         22.68 fps, 0.91x real time (video is 25.03 fps); over the run: first tenth 28.42 fps, last tenth 18.53 fps (-35%)
+                vs baseline: 15.22x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 485.0 ms, p95 895.0 ms, worst 1113.8 ms
+  CPU           0.0 CPU-seconds, 0.0 cores busy on average (0.0% of 12 logical cores)
+  Memory        peak 577 MB, growth during the run +0.3 MB (+0.43 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 6 of 6 baseline events matched (within 0.25 s), 6 events now; output unchanged
+
+Full scorecard: out\w3c\scorecard.json

@@ -108,7 +108,7 @@ Read from the screen: fps, speedup, CPU-seconds, peak RSS, latency, and
 ## 7. Reliability testing (4:10–4:40)
 
 ```bash
-python -m pytest tests -q                     # 39 tests: schema, crash recovery, config, pipeline
+python -m pytest tests -q                     # 41 tests: schema, crash recovery, config, pipeline
 python eval.py --source data/record_20250620_190324.mp4 --config config.json --out out/kill \
   --kill-after 20                              # killed mid-write, then rerun into the same --out
 ```

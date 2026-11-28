@@ -207,7 +207,11 @@ database needs write access to its `-shm` file, which would make the evaluator's
 - **No per-frame allocations on the hot path**: canvas and blob are allocated at construction; crops
   are taken once per track per cycle.
 - **Batch I/O per frame**: one commit, one `events.log` write, N crop files.
-- Measured end state: 12.81 fps, 5.05 of 12 cores busy, 436 MB peak, 0.0 MB growth over the run.
+- **Four detector sessions** running at once, each with its own ONNX session and preprocessing
+  buffers, with the cycles still applied in frame order: +23% over a single session and the first
+  configuration to reach real time on this laptop.
+- Measured end state: **25.4 fps (1.02x real time)**, 7.37 of 12 cores busy, 443 CPU-seconds, 645 MB
+  peak, +1.2 MB growth over the run — against 1.5–4.1 fps for the original in the same sessions.
 
 ---
 
@@ -237,8 +241,8 @@ I also used the `work` counters in `metrics.json` to confirm the pipeline actual
 | PNG dump removed outright | `logs/frames/*.png` is never produced | not in the output format, unused, 12 MB per event |
 | `synchronous=NORMAL` | not power-loss safe | the requirement is surviving a killed process |
 | no thread tuning in config | maybe a few % left on the table | the sweep was inside the noise band; a constant tuned here would not transfer |
-| no parallel inference | ~2× potentially left | the experiment thrashed the machine; unmeasured concurrency in a live RTSP round is a worse risk |
-| still 0.51× real time | slower than real time on this laptop | the rest is the detector; weights and input size are fixed by the rules |
+| four concurrent sessions | ~200 MB more peak memory and a wider in-flight window | measured +23% and 1.02x real time; the sweep stops at four because the package's power budget saturates there, and nothing was shipped unmeasured |
+| real time only while cool | ~0.7x once the laptop has throttled | the rest is the detector; weights and input size are fixed by the rules |
 
 ---
 

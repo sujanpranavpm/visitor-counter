@@ -9,8 +9,11 @@ and exit events. Everything runs on the CPU with ONNX Runtime and OpenCV.
 
 The model weights, the commands, the output format and the event semantics are unchanged from the
 original repository. What changed is the pipeline around them: on the reference video the submitted
-build runs at **25.4 fps — 1.02x real time** — against the original's 1.5–4.1 fps, for an identical
-event list, with ~91% less CPU time and ~52% less peak memory.
+build runs at **17–25 fps — 0.6x to 1.0x real time** on this 15 W laptop — against the original's
+1.5–4.1 fps, for an identical event list, with ~91% less CPU time and ~52% less peak memory. The
+best run is 25.4 fps (1.02x) from a cold start; 16.5–18.7 fps (0.66–0.75x) is what the same build settles
+at once the package has throttled, and 13.9 fps (0.55x) is the worst run measured. The range is the
+honest figure: the remaining cost is the detector, and the machine's clock state decides the rest.
 
 The speedup is **4.5x–8.6x, not one number**, and [RESULTS.md](RESULTS.md) says why: the original
 spends most of its time in single-core work that scales with how fast the machine is running, while
@@ -271,8 +274,9 @@ Two videos, same machine, same evaluator, before and after (full scorecards in
 | | Events | 12 / 6 visitors, PASS | 12 / 6 visitors, PASS, 12/12 identical | unchanged |
 
 A second end-to-end measurement on 2026-11-28 added concurrent detector sessions
-(`detector_workers: 4`) and reached **25.45 fps, 1.02x real time**, p95 latency 879 ms, with the
-output still matching 6 of 6 baseline events. The original, run in the same session, measured 4.08
+(`detector_workers: 4`) and reached **25.45 fps at a cold start (1.02x real time)**, p95 latency
+879 ms, with the output still matching 6 of 6 baseline events — the same build measured 17.13–18.7
+fps (0.68–0.75x) once the package was hot. The original, run in the same session, measured 4.08
 and 2.25 fps, i.e. a **4.6x–6.2x** speedup on that day rather than 8.6x — the ratio moves with the
 machine's clock state, because the original is bound by single-core work and the new pipeline is
 not. [RESULTS.md](RESULTS.md) has both pairings and the worker sweep.
@@ -288,9 +292,10 @@ not. [RESULTS.md](RESULTS.md) has both pairings and the worker sweep.
   cycle is now retried on the next one (≤ 0.08 s later at 25 fps and `detection_frame_skip: 2`),
   which is far inside `track_max_age_s` (1.0 s), `exit_grace_s` (2.0 s) and the evaluator's 0.25 s
   comparison tolerance. Setting it back to `1` restores the original behaviour exactly.
-- **Real time on this laptop only while it is cool** (1.02× at 25 fps from a cold start), falling to
-  roughly 0.7× after 15 minutes of continuous benchmarking as the 15 W package throttles. The
-  remaining cost is the detector itself, unchanged weights and unchanged input size.
+- **0.6×–1.0× real time on this laptop, depending on how hot it is**: 1.02× (25.4 fps) from a cold
+  start, 0.66–0.75× (16.5–18.7 fps) after 15 minutes of continuous benchmarking as the 15 W package
+  throttles, 0.55× (13.9 fps) in the worst run measured. The remaining cost is the detector itself,
+  unchanged weights and unchanged input size. Quote the range, not the best run.
 - **Concurrent detector sessions help, but less than the core count suggests.** `detector_workers: 4`
   gave 25.45 fps against 20.64 for one session (+23%); four sessions already saturate this package's
   power budget, which is why 8 was not tried beyond the sweep in RESULTS.md. Each session is narrower

@@ -1,0 +1,65 @@
+# ROI-crop detector pass, prototyped 2026-11-28 and rejected
+
+Prototype: one cycle in `roi_full_every` detects the whole frame; the cycles in between detect only the
+box the live tracks cover (`vcount/roi.py`, `Detector.detect_region`, `DetectorPool.submit_region`), fed
+at `roi_input_size` instead of 640. The crop has to be cut from the tracker as it stood after the
+previous cycle, so the prototype only engages with one detector worker (window 1); with cycles in
+flight the crop is cut from a state five cycles behind the frame.
+
+The detector refactor that made this possible was checked first: the committed and the refactored
+`Detector.detect()` returned bit-identical boxes, scores and landmarks on 7 frames of the reference
+video (`_det_equiv.py`, deleted after the check).
+
+Three runs, reference video, one session, one process each, `eval.py --baseline
+benchmarks/baseline_190324.json`. The machine was already throttled for all three, so only the ratios
+between them are meaningful.
+
+| Run | fps | p50 / p95 ms | CPU-s | events | vs baseline | roi_calls |
+| --- | --- | --- | --- | --- | --- | --- |
+| submitted config (4 workers, no ROI) | **14.43** | 1561.4 | 673.7 | 6, PASS | 6/6 within 0.25 s | 0 |
+| 1 worker, no ROI (control) | 10.65 | 1343.7 | 690.1 | 6, PASS | 6/6 within 0.25 s | 0 |
+| 1 worker + ROI every 2nd cycle at 320 | 13.90 | 993.9 | 542.6 | 6, PASS | **5/6 within 0.25 s** | 138 |
+
+Verbatim scorecard of the ROI run:
+
+```
+Scorecard: record_20250620_190324.mp4 (1502 frames, 60.0 s of video)
+  Speed         13.9 fps, 0.56x real time (video is 25.03 fps); over the run: first tenth 17.39 fps, last tenth 11.41 fps (-34%)
+                vs baseline: 9.33x the baseline's 1.49 fps
+  Latency       per frame: typical (p50) 788.5 ms, p95 993.9 ms, worst 1088.6 ms
+  CPU           542.6 CPU-seconds, 4.98 cores busy on average (41.5% of 12 logical cores)
+  Memory        peak 439 MB, growth during the run +0.8 MB (+0.66 MB per minute)
+  Output check  PASS: 6 events, 3 visitors - every entry has an exit; every event has its crop, database row and log line
+                vs baseline: 5 of 6 baseline events matched (within 0.25 s), 6 events now; output differs from the baseline
+```
+
+Events, submitted build vs ROI, side by side:
+
+```
+ship entry face 1  8.31  | roi entry face 1  8.15      (0.16 s)
+ship entry face 2  8.07  | roi entry face 2  8.07      (0.00 s)
+ship exit  face 1 14.38  | roi exit  face 1 14.38      (0.00 s)
+ship exit  face 2 15.02  | roi exit  face 2 15.02      (0.00 s)
+ship entry face 3 41.46  | roi entry face 3 41.07      (0.39 s, outside the 0.25 s tolerance)
+ship exit  face 3 49.45  | roi exit  face 3 49.53      (0.08 s)
+```
+
+Work counters: 751 detector cycles, 138 of them on a crop, 238 mirror calls against 254 for a full
+pass (a crop cycle does not retry the mirror image), 49 embeddings against 46 — the crop detects the
+same faces at slightly different boxes, so recognition runs three extra times.
+
+Reading:
+
+- **It works, and it is not enough.** 13.90 fps against 10.65 for the same one-worker control is a
+  real 1.30x from the region pass, at 542.6 CPU-seconds instead of 690.1 and p95 994 ms instead of
+  1344 ms. But the shipped build's four concurrent sessions already give 14.43 fps, so the region pass
+  is slower than what is already in `config.json` — the two wins are not additive, because the
+  staleness argument that makes the crop correct is exactly what a window of more than one cycle
+  breaks.
+- **And it does not reproduce the events.** Visitor 3's entry moves from 41.46 s to 41.07 s, 0.39 s
+  outside the evaluator's 0.25 s tolerance: on a crop cycle that face is detected only inside its own
+  window, so its first appearance is picked up one cycle earlier or later than a full pass would,
+  depending on where the window edge falls.
+- Rejected on both counts, so the code was reverted: `vcount/roi.py`, `detect_region`,
+  `submit_region` and the `roi_*` config keys are not in the repository, and `config.json` is
+  untouched. The numbers are kept here so the next person does not have to build it to find out.

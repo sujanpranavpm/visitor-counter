@@ -100,6 +100,8 @@ python run.py --source rtsp://<camera-url> --config config.json --out out/live
 # Ctrl+C to stop: open visits are closed, metrics.json is written
 ```
 
+Every command on this page was run end to end on 2026-11-28; [DEMO_TRANSCRIPT.md](DEMO_TRANSCRIPT.md) has the verbatim output, including the kill test.
+
 ---
 
 ## 6. Original vs final scorecard (3:30–4:10)

@@ -12,10 +12,12 @@ benchmarks/v2_m1.log v2_m2.log   second 60 s video, mirror A/B
 benchmarks/v3_base.log           original code, 4K clip (run from a clean worktree of c1831b6)
 benchmarks/v3_m1.log v3_m2.log   4K clip, mirror A/B
 benchmarks/kill_test.log         kill mid-write, rerun, output re-checked
+benchmarks/kill_test_2026-11-28.log  same test, after the post-kill check was repaired
 benchmarks/reverify_2026-11-27.log  re-run of the submitted build on a busy host (see below)
 benchmarks/workers_2026-11-28.log   worker-count sweep for the concurrent detector sessions
 benchmarks/paired_2026-11-28.log    original and final paired in one session, 2026-11-28
 benchmarks/rtsp_2026-11-28.log      live RTSP round: local server, publisher killed mid-run, reconnected
+benchmarks/roi_2026-11-28.log       ROI-crop detector pass: prototype, measurement, rejection
 ```
 
 Those logs are the verbatim output of `eval.py` with one edit: the local absolute path on the
@@ -35,10 +37,14 @@ or user names. No measured value was touched.
 
 ## Methodology
 
-- `eval.py` was not modified. It deletes previous results, runs `run.py` as a separate process,
-  samples RSS and CPU-time of the process tree every 200 ms from outside, reads latency from
-  `metrics.json`, and checks the output (entry/exit pairing, every crop present and decodable, every
-  event's database row and `events.log` line, agreement between `events.jsonl` and `visitors.db`).
+- `eval.py`'s measuring paths are unmodified. It deletes previous results, runs `run.py` as a
+  separate process, samples RSS and CPU-time of the process tree every 200 ms from outside, reads
+  latency from `metrics.json`, and checks the output (entry/exit pairing, every crop present and
+  decodable, every event's database row and `events.log` line, agreement between `events.jsonl` and
+  `visitors.db`).
+- One repair in `eval.py`'s post-kill check (2026-11-28): it now reads `visitors.db` through a
+  writable connection. A process killed mid-transaction leaves a hot journal, and every earlier
+  scorecard above was produced by the unmodified checker.
 - The original scorecard was taken on the repository as received (git `c1831b6`) before any edit:
   `python eval.py --source data/record_20250620_190324.mp4 --config config.json --out out/baseline
   --save-baseline benchmarks/baseline_190324.json`.
@@ -154,8 +160,11 @@ is running, and 8.6x is the pairing where both were measured in the same, therma
 
 What does not move, in any of these runs: **6 of 6 baseline events matched within 0.25 s**, the same
 crops, rows and log lines, and the same `work` counters (751 detector calls, 254 mirror calls, 46
-embeddings). The honest summary is that the submitted build is **4.6x–8.6x faster and reaches 1.02x
-real time on a cool machine**, not that 8.6x reproduces on demand.
+embeddings). The honest summary is that the submitted build is **4.6x–8.6x faster**, and that it runs
+at **0.6x–1.0x real time on this laptop** depending on the clock state — not that 8.6x or 1.02x
+reproduces on demand. The throughput measured on this build, reference video, submitted config, is
+13.88–25.45 fps (0.55x–1.02x): 25.45 cold, 16.51–18.70 once the 15 W package has throttled, 13.88
+in the worst run. Quote that range; a single number here is a claim about the fan, not the code.
 
 ## Scorecard — `video_sample1.mp4` (4K, independent of the tuning video)
 
@@ -375,6 +384,41 @@ wiring, with the publisher **killed 20 s in and restarted 8 s later**. Verbatim 
   is the knob for a latency-critical camera; the default stays 8 because that is the file path's value
   and one config serves both modes.
 
+## ROI-crop detector pass — prototyped, measured, rejected (2026-11-28)
+
+The one structural win left in the detector: after a full-frame cycle, look only inside the box the
+live tracks already cover, and feed that crop at 320 instead of the frame at 640 — the faces fill the
+crop, so a quarter of the compute covers the same face area. It was built behind two config keys, and
+the detector refactor it needed was checked first (bit-identical boxes, scores and landmarks against
+the committed detector on 7 frames of the reference video).
+
+Three runs, reference video, one session, `eval.py --baseline`. The machine was throttled for all
+three, so the ratios matter, not the absolutes:
+
+| Run | fps | p50 / p95 ms | CPU-s | Events | vs baseline | crop cycles |
+| --- | --- | --- | --- | --- | --- | --- |
+| submitted config (4 sessions, no ROI) | **14.43** | — / 1561.4 | 673.7 | 6, PASS | 6/6 | 0 |
+| 1 session, no ROI (control) | 10.65 | — / 1343.7 | 690.1 | 6, PASS | 6/6 | 0 |
+| 1 session + ROI every 2nd cycle at 320 | 13.90 | 788.5 / 993.9 | 542.6 | 6, PASS | **5/6** | 138 |
+
+It works, and it loses twice:
+
+1. **It is not faster than what is shipped.** 13.90 fps against 10.65 for its own control is a real
+   1.30x from the region pass (and 542.6 CPU-seconds instead of 690.1, p95 994 ms instead of 1344 ms),
+   but four concurrent sessions already deliver 14.43 fps. The two wins do not add up: the crop has to
+   be cut from the tracker as it stood after the previous cycle, which is only true with one worker and
+   a window of 1 — the condition that makes the crop correct is exactly the one that removes the
+   concurrency.
+2. **It does not reproduce the events.** Visitor 3's entry moves from 41.46 s to 41.07 s — 0.39 s,
+   outside the evaluator's 0.25 s tolerance — because on a crop cycle that face is only detected inside
+   its own window, so it is first seen a cycle earlier or later depending on where the window edge
+   falls. Recognition also ran three extra times (49 embeddings against 46): the crop finds the same
+   faces at slightly different boxes.
+
+Rejected on both counts, so the code was reverted: no `roi_*` keys, no `detect_region`, no crop path
+in the pool, and `config.json` is untouched. `benchmarks/roi_2026-11-28.log` keeps the run so the next
+person does not have to rebuild it to find out.
+
 ## Reliability results
 
 | Test | Command | Result |
@@ -387,6 +431,7 @@ wiring, with the publisher **killed 20 s in and restarted 8 s later**. Verbatim 
 | Corrupt `visitors.db` | `Store._init_schema` | moved to `visitors.db.corrupt-<timestamp>` and recreated, never mixed with new rows |
 | Invalid config / missing models / missing video | `run.py`, `tests/test_config.py` | one `error: …` line, exit code 2, no traceback |
 | Restart into an existing output | `tests/test_store.py::test_reopen_keeps_face_ids_and_appends` | face ids preserved, events appended |
+| Kill mid-write, 2026-11-28, after the repair | `eval.py --kill-after 20` | **PASS** — 8 events, 3 visitors, every entry has its exit, `benchmarks/kill_test_2026-11-28.log`. Before the repair the same command reported **FAIL** — not on the output, but on the checker: reading the killed process's hot journal through a read-only connection fails, so `open_at_kill` came back empty and the two entries the rerun legitimately repeats were reported as "two entries without an exit". The rows themselves were consistent both times |
 
 Consistency guarantee, stated precisely (`vcount/store.py`):
 
@@ -419,18 +464,20 @@ personal data, deterministic, ~2 s.
 - **Throughput still degrades during a run** (−26% from first to last tenth on the 60 s video). It is
   thermal/power, not a leak: memory growth is 0.0 MB and CPU per detection is flat. The original
   showed the same shape.
-- **Real time only while the machine is cool** (1.02× at 25 fps cold, ~0.55–0.7× once it has
-  throttled). The remaining cost is the detector itself; the weights and the 640 input are unchanged
-  by rule, so the next large win would have to come from detecting on predicted regions instead of
-  full frames, which is a recall gamble on entries at the frame edges.
+- **0.6×–1.0× real time, not 1.02×**: 25.45 fps (1.02×) is a cold-start figure, 16.51–18.70 fps
+  (0.66–0.75×) is the same build after the 15 W package has throttled, and 13.88 fps (0.55×) is the
+  worst run measured. The remaining cost is the detector itself; the weights and the 640 input are
+  unchanged by rule, so the next large win would have to come from detecting on predicted regions
+  instead of full frames — a recall gamble on entries at the frame edges, measured below.
 - **`mirror_every: 2`** is the one intentional behavioural change, justified above, revertible by
   config.
 - **`logs/frames/*.png` is no longer written.** It was never part of the documented output, nothing
   read it, and it cost 12 MB of disk I/O per event. The code path and its config key were removed
   rather than kept as a switch nobody uses.
 - **Concurrency is shipped with the measurements that support it** (+23% for four sessions over one,
-  1.02× real time cold), not with all the headroom it might have: four sessions already saturate the
-  15 W budget, and the sweep in `benchmarks/workers_2026-11-28.log` shows eight would buy nothing.
+  0.6–1.0× real time depending on the clock state), not with all the headroom it might have: four
+  sessions already saturate the 15 W budget, and the sweep in `benchmarks/workers_2026-11-28.log`
+  shows eight would buy nothing.
 - **Absolute numbers are hardware-specific.** The organisers run unseen videos on their own CPUs; the
   transferable result is the mechanism (no per-call session, bounded queues, one commit per frame,
   buffered I/O) and the ratios measured here.

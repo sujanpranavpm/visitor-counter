@@ -4,28 +4,28 @@
   "video_frames": 1502,
   "video_fps": 25.033333333333335,
   "speed": {
-    "fps": 12.81,
-    "x_real_time": 0.51,
+    "fps": 16.51,
+    "x_real_time": 0.66,
     "frames_read": 1502,
     "frames_processed": 1502,
-    "fps_first_tenth": 14.35,
-    "fps_last_tenth": 10.69,
-    "wall_s_end_to_end": 118.67
+    "fps_first_tenth": 17.2,
+    "fps_last_tenth": 15.54,
+    "wall_s_end_to_end": 94.5
   },
   "latency_ms": {
-    "p50": 781.6,
-    "p95": 1017.5,
-    "max": 1105.8
+    "p50": 725.9,
+    "p95": 1380.7,
+    "max": 1550.1
   },
   "cpu": {
-    "cpu_s": 598.8,
-    "avg_cores": 5.05,
-    "avg_load_pct_of_machine": 42.1
+    "cpu_s": 641.0,
+    "avg_cores": 6.78,
+    "avg_load_pct_of_machine": 56.5
   },
   "memory_mb": {
-    "peak": 436,
-    "growth": 0.0,
-    "growth_per_min": 0.0
+    "peak": 644,
+    "growth": 0.7,
+    "growth_per_min": 0.6
   },
   "output_check": {
     "passed": true,
@@ -36,7 +36,7 @@
     "kill_test": null
   },
   "baseline": {
-    "speedup": 8.6,
+    "speedup": 11.08,
     "events_matching": 6,
     "events_in_baseline": 6,
     "events_now": 6,

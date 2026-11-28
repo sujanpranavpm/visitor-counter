@@ -28,7 +28,7 @@ run.py ── CLI, signals, metrics.json
   │   ├─ vcount/visits.py      entry/exit state machine
   │   └─ vcount/pipeline.py    per-frame loop, detection skip, mirror retry, prefetcher
   └─ vcount/source.py      video file / RTSP with reconnect
-eval.py                    external scorecard (unmodified)
+eval.py                    external scorecard (one post-kill check repaired; RESULTS.md)
 ```
 
 ### Verified bottlenecks (measured before changing anything)
@@ -69,23 +69,26 @@ p50/p95 latency 37 172/50 282 ms, PASS (6 events, 3 visitors).**
 
 Files modified: `vcount/detector.py`, `vcount/models.py`, `vcount/pipeline.py`, `vcount/store.py`,
 `run.py`, `config.json`, `.gitignore`.
-Files added: `vcount/runtime.py`, `vcount/config.py`, `tests/` (39 tests), `scripts/bench_detect.py`,
+Files added: `vcount/runtime.py`, `vcount/pool.py`, `vcount/config.py`, `tests/` (41 tests), `scripts/bench_detect.py`,
 `dashboard.py`, `docs/DEMO.md`, `README.md`, `RESULTS.md`, `INTERVIEW.md`, `PROGRESS.md`,
 `benchmarks/`, `samples/`.
 
 Validation on other inputs: `video_sample1.mp4` (4K) 2.96 → 12.62 fps with 12/12 events identical;
 `record_20250620_184302.mp4` 8.14 → 10.47 fps with 2/2 events identical.
 
-Rejected, with reasons recorded: parallel detector sessions (measurement thrashed the machine; not
-shipped unmeasured), thread-count tuning (inside the noise band), smaller detector input (costs
-small-face recall), removing the mirror retry (could lose a visitor).
+Rejected, with reasons recorded: thread-count tuning (inside the noise band), smaller detector input
+(costs small-face recall), removing the mirror retry (could lose a visitor). Concurrent detector
+sessions were rejected once as unmeasured and later shipped after a proper sweep on 2026-11-28
+(`detector_workers: 4`, +23%; RESULTS.md).
 
 ## Phase 3 — final benchmark, docs, submission
 
-- Final scorecard re-run against the saved baseline: **8.60x**, output unchanged.
+- Final scorecard re-run against the saved baseline: **8.60x**, output unchanged (build C, one
+detector session). The submitted build adds four sessions: 13.88–25.45 fps over its runs, 6/6 events
+matched every time.
 - Kill test (`--kill-after 20`): killed at a database write, output checked, rerun into the same
   `--out`, full check passes (6 events, 6/6 baseline events still matched).
-- `python -m pytest tests -q`: 39 passed.
+- `python -m pytest tests -q`: 41 passed.
 - Dashboard verified by starting it and exercising `/`, `/api/status` and a 404 path.
 - Documentation complete: README (setup, architecture, config, output, testing, benchmarks,
   limitations), RESULTS (scorecards, methodology, per-change evidence, reliability, trade-offs),

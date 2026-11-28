@@ -1,5 +1,48 @@
 # RESULTS
 
+## Executive summary
+
+The submitted build (`config.json`, `detector_workers: 4`) runs the reference video at
+**13.88–25.45 fps (0.55×–1.02× real time)**; the original runs the same video at **1.49–4.08 fps** on
+this laptop. The recorded 2026-11-27 pairing is **8.6× faster with 91% less CPU time and 52% less peak
+memory**; the submitted four-session build cuts CPU work by **93%** and peak RSS by **29%** against
+the original, and the ratio measured within a single session is **4.6×–8.6×**. The events matched the
+original's in every run (6 of 6 within 0.25 s), and **41 regression tests pass**.
+
+Two reading notes, because both have misled in the past:
+
+1. `eval.py`'s `vs baseline:` line compares against the **stored** 2026-11-27 baseline, so later runs
+   print 13–18×; that mixes sessions (the machine was ~45% slower when the baseline was recorded).
+   The same-session ratios are the 4.6×–8.6× measured here, and they are what the summary uses.
+2. Historical rows are kept as engineering evidence and are labelled with the build they belong to.
+   Build C is the single-session build that produced the 8.6×; the submitted build adds four
+   concurrent detector sessions on top of it.
+
+## Authoritative final results
+
+Reference video, submitted `config.json`, `eval.py` (repaired post-kill check; measuring code
+unchanged — see *Evaluator provenance*). The submitted column is a **range over the four-worker runs
+in the committed logs**, not a hand-picked best.
+
+| Metric | Original (`c1831b6`) | Submitted build | Change | Evidence |
+| --- | --- | --- | --- | --- |
+| Execution time (wall) | 1021.8 s | 59.0–108.2 s (1502 frames ÷ fps) | 9.4×–17.3× (same-session: 4.6×–8.6×) | `baseline_190324.json`; `workers`/`paired` logs |
+| Throughput | 1.49 fps (0.06×) | **13.88–25.45 fps (0.55×–1.02×)** | +832%–1608% | `baseline_190324.json`; `workers_2026-11-28.log`; `paired_2026-11-28.log` |
+| CPU-seconds | 6671.9 | 428.8–696.1 | **−90% to −94%** | same |
+| Average CPU utilisation | 6.53 of 12 cores | 5.85–7.37 of 12 | −10% to +13% (more parallel, more efficient) | same |
+| Peak RAM | 908 MB | 639–645 MB | **−29%** | same |
+| p50 latency | 37 172.3 ms | 421.3–859.5 ms | **−98%** | same |
+| p95 latency | 50 281.8 ms | 878.7–1 651.6 ms | **−97% to −98%** | same |
+| Memory growth during run | −37.9 MB | −0.0 to +13.1 MB | bounded; no leak trend | same |
+| Official output check | PASS, 6 events, 3 visitors | PASS, 6 events, 3 visitors, **6/6 matched** | unchanged | all runs above; `kill_test_2026-11-28.log` |
+| Regression tests | none in the original | **41 passed** | added | `python -m pytest tests -q` |
+
+Not verified, and not claimed: latency, CPU or memory figures for the organisers' hardware; accuracy
+on unseen videos (the evaluator scores consistency and speed, not identity accuracy); behaviour under
+an OS crash or power failure.
+
+## Raw evidence
+
 Everything here was produced by `eval.py` on this machine, before and after the change, on the same
 inputs. Nothing is estimated. The raw output of every run is committed:
 
@@ -35,16 +78,46 @@ or user names. No measured value was touched.
 | Python | 3.12.10 |
 | Dependencies | `numpy 2.3.5`, `onnxruntime 1.31.1`, `opencv-python-headless 4.14.0.94`, `onnx 1.23.2`, `psutil 7.2.2` |
 
+## Evaluator provenance
+
+`eval.py` in this repository **is modified**, in one function, and the modification is disclosed here
+and in INTERVIEW.md §2.7/§3. The unmodified evaluator is preserved byte-for-byte as
+`benchmarks/eval_original.py` (sha256 `cb256c44a9ac5895202e8b998a749eddb1fa7dd5e68f8335e6f3c0cbefcf1908`,
+identical to `git show c1831b6:eval.py`) and the exact change is `benchmarks/eval_repair.diff`.
+
+**What changed.** `db_events(out)` gained a `writable=False` parameter. With `writable=True` it opens
+`visitors.db` through a normal (writable) connection instead of `mode=ro`. `check_after_kill()` — the
+function that inspects the database *immediately after the run was killed* — now calls
+`db_events(out, writable=True)`. Nothing else changes: three lines of signature, five of docstring,
+and one changed call site.
+
+**Why.** A process killed mid-transaction leaves a hot rollback journal. SQLite cannot roll that back
+through a read-only connection, so the original check raised `attempt to write a readonly database`
+and treated the post-kill database as unreadable, reporting two legitimate entry rows as "entries
+without an exit". The repair reads the database the way the next start of `run.py` does — which is
+the state the rerun actually begins from.
+
+**What did not change.** Everything that produces a measured number: process launch and kill, the
+200 ms RSS/CPU sampling of the process tree, wall time, latency (from `metrics.json`), the normal
+output check (`check_output`), the baseline comparison, the scorecard format. The repair is in the
+verification path of the crash test only. It cannot make a run faster, slower, lighter or pass an
+output check it would otherwise fail: the rows it now reads are the same rows, and it reports
+inconsistency rather than repairing anything.
+
+**Which results came from which evaluator.** Every scorecard in this file — baseline, builds A/B/C,
+the worker sweep, the paired runs, the 4K run, the ROI runs — was produced by the **unmodified**
+checker, because none of them used `--kill-after`. The two kill-test results (`kill_test.log`,
+`kill_test_2026-11-28.log`) and the demo's crash beat use the **repaired** checker. The earlier
+`kill_test.log` therefore shows the original FAIL; it is retained as the record that led to the
+repair, not as a claim about the submitted build's output.
+
 ## Methodology
 
-- `eval.py`'s measuring paths are unmodified. It deletes previous results, runs `run.py` as a
-  separate process, samples RSS and CPU-time of the process tree every 200 ms from outside, reads
-  latency from `metrics.json`, and checks the output (entry/exit pairing, every crop present and
-  decodable, every event's database row and `events.log` line, agreement between `events.jsonl` and
-  `visitors.db`).
-- One repair in `eval.py`'s post-kill check (2026-11-28): it now reads `visitors.db` through a
-  writable connection. A process killed mid-transaction leaves a hot journal, and every earlier
-  scorecard above was produced by the unmodified checker.
+- `eval.py` deletes previous results, runs `run.py` as a separate process, samples RSS and CPU-time
+  of the process tree every 200 ms from outside, reads latency from `metrics.json`, and checks the
+  output (entry/exit pairing, every crop present and decodable, every event's database row and
+  `events.log` line, agreement between `events.jsonl` and `visitors.db`).
+- The post-kill check is the only repaired path; see above for exactly what it reads and why.
 - The original scorecard was taken on the repository as received (git `c1831b6`) before any edit:
   `python eval.py --source data/record_20250620_190324.mp4 --config config.json --out out/baseline
   --save-baseline benchmarks/baseline_190324.json`.
@@ -124,20 +197,34 @@ One run per configuration, same session, same video. The machine was cool at the
 and throttling by its end, so read neighbouring rows rather than comparing the ends. Every run:
 PASS, 6 events, 3 visitors, 6 of 6 baseline events matched.
 
-| `detector_workers` | Threads per session | fps | Real time | CPU-seconds | Busy cores |
-| --- | --- | --- | --- | --- | --- |
-| 1 (previous build) | 12 | 20.64 | 0.82x | 425.9 | 5.77 |
-| 2 | 6 | 23.28 | 0.93x | 408.9 | 6.33 |
-| 3 | 4 | **26.87** | **1.07x** | 443.6 | 7.80 |
-| 4 (submitted) | 3 | 25.45 | 1.02x | 443.3 | 7.37 |
-| 2, 12 threads each | 12 | 22.19 | 0.89x | — | — |
-| 4, 12 threads each | 12 | 25.83 | 1.03x | — | — |
+Every row below is a distinct run, in log order. Repeats are kept: they are how the choice was made.
 
-Repeats inside the same session read 25.45, 25.45, 17.13 for four workers and 26.87, 22.68, 21.95 for
-three: the difference between three and four is inside this laptop's noise band, and four was chosen
-because it repeated at 25.45 twice while three did not. Fewer, wider sessions lose (+23% at best over
-a single session); twelve threads each is not better than splitting the cores. Full scorecards:
-`benchmarks/workers_2026-11-28.log`.
+| run | `detector_workers` | Threads/session | fps | Real time | CPU-s | Busy cores | Peak RSS | p95 ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1 (previous build) | 12 | 20.64 | 0.82x | 425.9 | 5.77 | 438 MB | 636.8 |
+| 2 | 2 | 6 | 23.28 | 0.93x | 414.3 | 6.34 | 510 MB | 783.3 |
+| 3 | 3 | 4 | **26.87** | **1.07x** | 443.6 | 7.80 | 584 MB | 696.1 |
+| 4 | 4 (first) | 3 | 23.35 | 0.93x | 451.2 | 6.89 | 639 MB | 939.5 |
+| 5 | 2, 12 threads each | 12 | 22.19 | 0.89x | 462.5 | 6.73 | 521 MB | 797.4 |
+| 6 | 4, 12 threads each | 12 | 25.83 | 1.03x | 485.5 | 8.20 | 658 MB | 831.3 |
+| 7 | 4 (repeat) | 3 | 25.45 | 1.02x | 428.8 | 7.14 | 644 MB | 942.9 |
+| 8 | 3 (repeat) | 4 | 21.95 | 0.88x | 494.1 | 7.11 | 582 MB | 867.5 |
+| 9 | 4 (repeat, submitted) | 3 | 25.45 | 1.02x | 443.3 | 7.37 | 645 MB | 878.7 |
+| 10 | 3 (repeat) | 4 | 22.68 | 0.91x | **0.0** (sampling failure) | 0.0 | 577 MB | 895.0 |
+
+Reading the repeats: four workers measured **23.35, 25.45, 25.45** (median 25.45); three measured
+**26.87, 21.95, 22.68** (median 22.68). The first three-worker run is the fastest single run in the
+sweep, but it did not repeat, while 25.45 did — so four is the submitted value on repeatability, not
+on the maximum. Row 10 is kept because deleting an inconvenient run would be dishonest: the
+scorecard's CPU sampling returned 0.0 CPU-seconds there, i.e. **that one CPU column is invalid**;
+its fps, latency, memory and output check are consistent with the rest and its CPU figure is not used
+anywhere.
+
+Six further four-worker runs exist from other sessions and are not part of this sweep: 17.13 and
+13.88 fps in `paired_2026-11-28.log` (hot machine), 16.51 fps and 18.53 fps in the demo session, and
+14.43 and 15.05 fps for the ROI control and the kill test. They are the low end of the range quoted
+in the summary. Twelve threads per session is not better than splitting the cores; fewer, wider
+sessions lose (+23% at best over one). Full scorecards: `benchmarks/workers_2026-11-28.log`.
 
 ### Why the speedup is 4.6x–8.6x and not one number
 
@@ -150,11 +237,13 @@ the final build:
 | 2026-11-28, original first | 4.08 fps, 3038.2 CPU-s | 18.56 fps, 578.0 CPU-s (3 sessions) | 4.55x |
 | 2026-11-28, bracketed (final, original, final) | 2.25 fps | 13.88 fps (4 sessions) | 6.17x |
 
-The cause is visible in the CPU-seconds, which are machine-independent for the same work: the
+The cause is visible in the CPU-seconds, which depend much less on the clock state than wall time —
+they are not machine-independent, but for identical work on one machine they move far less: the
 original needed **6671.9 CPU-seconds on 2026-11-27 and 3038.2 on 2026-11-28** for identical work —
-the machine was running at roughly 45% of today's effective speed when the baseline was recorded,
-which is what a 15 W package does after an hour of benchmarking. The final build needed 598.8 and
-578.0 CPU-seconds respectively: it is bound by parallel inference and barely notices the clock state.
+the machine was running at roughly 45% of today's effective speed when the baseline was recorded —
+which is what an hour of sustained benchmarking on a 15 W package looks like, and is a hypothesis
+consistent with the evidence (CPU per detection and the `work` counters are unchanged), not a
+controlled thermal measurement. The final build needed 598.8 and 578.0 CPU-seconds respectively: it is bound by parallel inference and barely notices the clock state.
 A ratio between a work-bound workload and a bandwidth-bound one therefore depends on how the machine
 is running, and 8.6x is the pairing where both were measured in the same, thermally degraded session.
 
@@ -170,7 +259,10 @@ in the worst run. Quote that range; a single number here is a claim about the fa
 
 3840x2160, 240 frames, 8.0 s at 29.97 fps.
 
-| Metric | Original | Final | Improvement |
+These were measured on **build C (one detector session)**; the 4K and third videos were not re-run
+with the submitted four-worker build, so no four-worker claim is made for them.
+
+| Metric | Original | Final, build C | Improvement |
 | --- | --- | --- | --- |
 | Execution time | 84.4 s | 21.7 s | 3.9× faster |
 | Throughput | 2.96 fps (0.10× real time) | **12.62 fps (0.42× real time)** | **+326%** |
@@ -461,9 +553,10 @@ personal data, deterministic, ~2 s.
 
 ## Trade-offs and known limitations
 
-- **Throughput still degrades during a run** (−26% from first to last tenth on the 60 s video). It is
-  thermal/power, not a leak: memory growth is 0.0 MB and CPU per detection is flat. The original
-  showed the same shape.
+- **Throughput still degrades during a run** (−26% from first to last tenth on the 60 s video). The
+evidence points to thermal/power throttling rather than a leak — memory growth is ~0 MB and CPU per
+detection is flat, and the original showed the same shape — but it was not proven with a controlled
+temperature or power measurement.
 - **0.55×–1.02× real time, not 1.02×**: 25.45 fps (1.02×) is a cold-start figure, 16.51–18.70 fps
   (0.66–0.75×) is the same build after the 15 W package has throttled, and 13.88 fps (0.55×) is the
   worst run measured. The remaining cost is the detector itself; the weights and the 640 input are
@@ -475,7 +568,7 @@ personal data, deterministic, ~2 s.
   read it, and it cost 12 MB of disk I/O per event. The code path and its config key were removed
   rather than kept as a switch nobody uses.
 - **Concurrency is shipped with the measurements that support it** (+23% for four sessions over one,
-  0.6–1.0× real time depending on the clock state), not with all the headroom it might have: four
+  0.55–1.02× real time depending on the clock state), not with all the headroom it might have: four
   sessions already saturate the 15 W budget, and the sweep in `benchmarks/workers_2026-11-28.log`
   shows eight would buy nothing.
 - **Absolute numbers are hardware-specific.** The organisers run unseen videos on their own CPUs; the

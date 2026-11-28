@@ -14,6 +14,11 @@ scorecard.json   eval.py's scorecard for that run (PASS, 6 events, 3 visitors)
 3 visitors, 3 entries, 3 exits — every entry has its exit, every event has its database row and its
 `events.log` line, which is what `eval.py` checks.
 
+`scorecard.json` here was taken with `--baseline benchmarks/baseline_190324.json`, so its
+`"speedup": 11.08` is today's run divided by the **stored 2026-11-27 baseline** — a cross-session
+figure, not the same-session 4.6×–8.6× quoted in [RESULTS.md](../RESULTS.md). The run itself measured
+16.51 fps (0.66× real time), 641 CPU-seconds and 644 MB peak.
+
 ## The face crops are not in this repository
 
 Every event writes `logs/entries|exits/YYYY-MM-DD/<face_id>_entry_<video_time_s>.jpg`. Those are

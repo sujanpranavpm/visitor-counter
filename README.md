@@ -10,15 +10,48 @@ and exit events. Everything runs on the CPU with ONNX Runtime and OpenCV.
 The model weights, the commands, the output format and the event semantics are unchanged from the
 original repository. What changed is the pipeline around them: on the reference video the submitted
 build runs at **13.9–25.4 fps — 0.55x to 1.02x real time** on this 15 W laptop — against the original's
-1.5–4.1 fps, for an identical event list, with ~91% less CPU time and ~52% less peak memory. The
-best run is 25.4 fps (1.02x) from a cold start; 16.5–18.7 fps (0.66–0.75x) is what the same build settles
-at once the package has throttled, and 13.9 fps (0.55x) is the worst run measured. The range is the
-honest figure: the remaining cost is the detector, and the machine's clock state decides the rest.
+1.5–4.1 fps, with the same events (all 6 matched within 0.25 s), ~93% less CPU time and ~29% less
+peak memory in the submitted build. The
+best run is 25.45 fps (1.02x) from a cold start; 16.5–18.7 fps (0.66–0.75x) is what the same build settles
+at once the package has throttled, and 13.88 fps (0.55x) is the worst run measured. The range is the
+honest figure: the remaining cost is the detector, and the machine's clock state — consistent with
+thermal/power throttling, though that is a hypothesis rather than a controlled measurement — accounts
+for the rest.
 
 The speedup is **4.6x–8.6x, not one number**, and [RESULTS.md](RESULTS.md) says why: the original
-spends most of its time in single-core work that scales with how fast the machine is running, while
-the new pipeline is bound by parallel inference, so the ratio between them depends on the machine's
-clock/thermal state. Both pairings are committed, and the output matched the baseline in every one.
+is dominated by per-call session construction and single-core graph work that tracks the machine's
+effective clock speed, while the new pipeline is bound by parallel inference, so the ratio between
+them moves with the clock/thermal state. Both pairings are committed, and the events matched the
+baseline in every one.
+
+## Problem addressed
+
+The received implementation was correct but unusably slow: **1.49 fps — 17 minutes of compute for
+one minute of video**, 6.5 of 12 cores busy and 908 MB of RAM. It rebuilt the ONNX session inside
+every `detect()` call, buffered 48 full-resolution frames, and wrote a 12 MB PNG per event that the
+output format never asked for. The task is to make it fast and light **without changing the models,
+the CLI, the output schema or the event semantics** — every number below is measured on the same
+machine, video and evaluator as the original.
+
+## Architecture
+
+```
+run.py  (CLI, signals, metrics.json, exit codes)
+  └── vcount/config.py      load + validate config.json, resolve model paths
+  └── vcount/source.py      VideoSource (file, PTS) | LiveSource (RTSP, latest frame, reconnect)
+  └── vcount/store.py       visitors.db, events.jsonl, events.log, crops; reconciliation on start
+  └── vcount/models.py      builds the detector and recogniser once
+       ├── vcount/runtime.py      ONNX Runtime session factory (threads, execution mode)
+       ├── vcount/detector.py     YOLOv8n-face: letterbox, forward, DFL decode, NMS
+       ├── vcount/pool.py         N detector sessions running cycles concurrently, in order
+       ├── vcount/tracker.py      IoU association, track lifetime in video seconds
+       ├── vcount/align.py        Umeyama alignment to the ArcFace template, crop quality
+       ├── vcount/recognition.py  ArcFace embedding + gallery (cosine, match/register)
+       └── vcount/visits.py       entry/exit state machine (exit_grace_s)
+  └── vcount/pipeline.py    Prefetcher (reader thread) → process(frame, t) → finish()
+eval.py                    the organisers' scorecard (one post-kill check repaired; see RESULTS.md)
+dashboard.py               optional read-only status page, imports nothing from vcount
+```
 
 ## Machine these numbers come from
 
@@ -217,7 +250,7 @@ Each one was measured before and after; the numbers are in [RESULTS.md](RESULTS.
 | Change | Why it mattered |
 | --- | --- |
 | One ONNX Runtime session per model for the whole run (`runtime.py`, `detector.py`) | The detector built a **new session inside every `detect()` call** — a full graph load, constant fold and kernel plan, **296 ms each**. This was the single largest cost. |
-| Session options: sequential execution, 1 inter-op thread, thread spinning off | Both models are one linear graph, so the parallel executor only added hand-offs; idle workers burned CPU between frames. Detection went 311 ms → 85 ms and CPU per detection dropped from 0.68 s to 0.38 s. |
+| Session options: sequential execution, 1 inter-op thread, thread spinning off | Both models are one linear graph, so the parallel executor only added hand-offs; idle workers burned CPU between frames. Detection went 311 ms → 85 ms and CPU per detection dropped from 0.68 s to 0.52 s (RESULTS.md, session-options table). |
 | Prefetch depth 48 → 8 frames (`prefetch_frames`) | The reader held 48 full-resolution 2688x1520 frames — **561 MB** of resident memory and seconds of queueing latency. Peak RSS 903 → 437 MB, p50 latency 8.8 s → 1.1 s, and throughput rose because the reader stopped competing with inference for cores. |
 | `mirror_every` (submitted value 2) | The mirror-image retry ran a second full inference on **68% of detection cycles** (513 of 751). Retrying every other empty cycle halves that while still retrying ~6 times a second on a face that is missed. |
 | Full-frame PNG per event removed | `logs/frames/*.png` is not in the output format, nothing read it, and it cost 12 MB of disk I/O per event. |
@@ -246,19 +279,40 @@ frames and fixed vectors, no personal data and no models.
 `--kill-after` is the real test: `eval.py` kills the run the moment it next writes to the database,
 inspects the output, reruns into the same directory and checks it again. It passes.
 
-Optional dashboard (never imports `vcount`, opens files read-only, shows aggregate counts only):
+Optional dashboard (never imports `vcount`, opens files read-only, shows aggregate counts and recent error lines — no crops, embeddings or per-visitor history):
 
 ```bash
 python dashboard.py --out out/ --baseline benchmarks/baseline_190324.json
 # http://127.0.0.1:8765
 ```
 
+## Benchmark methodology
+
+- **Same machine, same video, same evaluator, same weights**; one change at a time. Full scorecards
+  and the verbatim evaluator output are committed in `benchmarks/`.
+- `eval.py` runs `run.py` as a **separate process** and samples CPU time and RSS of the process tree
+  from outside every 200 ms, so instrumentation is not part of what is measured. Latency comes from
+  the run's own `metrics.json` (frame read → frame finished).
+- The original was captured from `git c1831b6` **before the first edit** with `--save-baseline`; the
+  4K original was run from a clean `git worktree` of the same commit. Every later run compares
+  against that file: event type, order and time within 0.25 s, plus counts and per-event artefacts.
+- **One run per configuration** (each is a whole 60 s video). A 15 W laptop moves ±20–25% run to run
+  with clock state, so repeats are reported where they exist (the worker sweep) and a single run is
+  never presented as a stable number. The headline is a range for that reason.
+- The evaluator's `vs baseline:` line compares against the *stored* 2026-11-27 baseline, so runs from
+  later sessions print 13–17×; those cross-session ratios are not used in the summary. Same-session
+  pairings are 4.6×–8.6×.
+- **`eval.py` has one repaired function**, in its post-kill check only; every scorecard here except
+  the two kill tests came from the unmodified checker. The pristine evaluator is
+  `benchmarks/eval_original.py`, the diff `benchmarks/eval_repair.diff`, and the reasoning is in
+  [RESULTS.md](RESULTS.md). No measurement path was changed.
+
 ## Benchmark summary
 
 Two videos, same machine, same evaluator, before and after (full scorecards in
-`benchmarks/*.log` and `out/*/scorecard.json`):
+`benchmarks/*.log`; a run's own `scorecard.json` lives in its `out/` directory, which is git-ignored):
 
-| Video | Metric | Original | Final | Change |
+| Video | Metric | Original | Final, single session (build C) | Change |
 | --- | --- | --- | --- | --- |
 | `record_20250620_190324.mp4` (2688x1520, 60 s) | Throughput | 1.49 fps | **12.81 fps** | **8.60×** |
 | | Wall time | 1021.8 s | 118.7 s | 8.6× faster |
@@ -273,13 +327,25 @@ Two videos, same machine, same evaluator, before and after (full scorecards in
 | | p95 latency | 19 696 ms | 791 ms | −96% |
 | | Events | 12 / 6 visitors, PASS | 12 / 6 visitors, PASS, 12/12 identical | unchanged |
 
-A second end-to-end measurement on 2026-11-28 added concurrent detector sessions
-(`detector_workers: 4`) and reached **25.45 fps at a cold start (1.02x real time)**, p95 latency
-879 ms, with the output still matching 6 of 6 baseline events — the same build measured 17.13–18.7
-fps (0.68–0.75x) once the package was hot. The original, run in the same session, measured 4.08
-and 2.25 fps, i.e. a **4.6x–6.2x** speedup on that day rather than 8.6x — the ratio moves with the
-machine's clock state, because the original is bound by single-core work and the new pipeline is
-not. [RESULTS.md](RESULTS.md) has both pairings and the worker sweep.
+That table is **build C**, the single-session build, on the two videos it was measured on. The
+submitted build adds four concurrent detector sessions; it was measured on the reference video only,
+so the 4K and third-video rows are *not* claimed for it:
+
+| Metric | Original | Submitted build (4 workers) | Change |
+| --- | --- | --- | --- |
+| Throughput | 1.49 fps | **13.88–25.45 fps (best 25.45)** | 9.3×–17.1× vs the stored baseline; **4.6×–8.6×** same-session |
+| CPU-seconds | 6671.9 | 428.8–696.1 | **−90% to −94%** |
+| Peak RAM | 908 MB | 639–645 MB | **−29%** (build C was −52%) |
+| p95 latency | 50 282 ms | 879–1 652 ms | **−97% to −98%** |
+| Output check | PASS, 6/3 | PASS, 6/3, **6/6 matched** | unchanged |
+
+Four workers reached **25.45 fps at a cold start (1.02x real time)**, p95 879 ms — and measured
+13.88–18.7 fps (0.55–0.75x) once the machine was hot, in the same session or the next. The
+original, run in the same session, measured 4.08 and 2.25 fps, i.e. a **4.6x–6.2x** speedup on that
+day rather than 8.6x — the ratio moves with the machine's clock state. One caution about reading the
+raw logs: `eval.py`'s `vs baseline:` line compares against the stored 2026-11-27 baseline, so later
+runs print 13–17×; that number crosses sessions. [RESULTS.md](RESULTS.md) has both pairings, the
+worker sweep with its repeats, and the authoritative final table.
 
 ## Known limitations
 
@@ -287,11 +353,12 @@ not. [RESULTS.md](RESULTS.md) has both pairings and the worker sweep.
   thermal: this is a 15 W laptop at 1.7 GHz base, and the trend is the same in the original code. On
   a desktop CPU the absolute numbers will differ; the ratio between before and after is what the
   engineering targets.
-- **`mirror_every: 2` is a small behavioural change**, kept because it was measured against the
-  original on three videos with identical events. A face that the direct pass misses on a given
-  cycle is now retried on the next one (≤ 0.08 s later at 25 fps and `detection_frame_skip: 2`),
-  which is far inside `track_max_age_s` (1.0 s), `exit_grace_s` (2.0 s) and the evaluator's 0.25 s
-  comparison tolerance. Setting it back to `1` restores the original behaviour exactly.
+- **`mirror_every: 2` is a small behavioural change**, kept because it matched the original's events
+  on three videos (6/6, 12/12, 2/2 within 0.25 s) — evidence, not a guarantee for unseen footage. A
+  face that the direct pass misses on a given cycle is now retried on the next one (≤ 0.08 s later at
+  25 fps and `detection_frame_skip: 2`), which is far inside `track_max_age_s` (1.0 s), `exit_grace_s`
+  (2.0 s) and the evaluator's 0.25 s comparison tolerance. Setting it back to `1` restores the
+  original retry schedule; it is the one intentional behaviour change in this build.
 - **0.55×–1.02× real time on this laptop, depending on how hot it is**: 1.02× (25.4 fps) from a cold
   start, 0.66–0.75× (16.5–18.7 fps) after 15 minutes of continuous benchmarking as the 15 W package
   throttles, 0.55× (13.9 fps) in the worst run measured. The remaining cost is the detector itself,
@@ -300,9 +367,11 @@ not. [RESULTS.md](RESULTS.md) has both pairings and the worker sweep.
   gave 25.45 fps against 20.64 for one session (+23%); four sessions already saturate this package's
   power budget, which is why 8 was not tried beyond the sweep in RESULTS.md. Each session is narrower
   (12 threads split four ways), so the gain is throughput, not latency: p50 latency is unchanged.
-- **Durability is guaranteed for a killed process, not for a power cut.** `PRAGMA synchronous=NORMAL`
-  and a flushed `events.jsonl` survive a `SIGKILL`/`TerminateProcess`; an OS crash mid-write could
-  need `visitors.db` restored from backup. This is documented in `vcount/store.py`.
+- **Durability is verified for a forced process kill, not for an OS crash or a power cut.**
+  `PRAGMA synchronous=NORMAL` plus the commit order means a `SIGKILL`/`TerminateProcess` leaves no
+  row without its crop and no `events.jsonl` line without its row; the next start reconciles. Graceful
+  shutdown (Ctrl+C/SIGTERM) is also tested. An OS crash or power loss mid-write is **not tested** and
+  could require restoring `visitors.db` from backup. This is documented in `vcount/store.py`.
 - **On a live stream the prefetcher still holds `prefetch_frames` frames** (8), which at 25 fps
   arriving and 13 fps processed is ~0.3 s of avoidable lag in p95. `prefetch_frames: 1` is the knob
   for a latency-critical camera; the shipped value is the file path's, because one config serves both.
@@ -316,6 +385,19 @@ not. [RESULTS.md](RESULTS.md) has both pairings and the worker sweep.
 `samples/` holds the events, log and database rows of a real run on the reference video, without the
 face crops: they are photographs of real people from the supplied dataset and are not published.
 Regenerate everything, crops included, with the commands in [samples/README.md](samples/README.md).
+
+## Privacy and data handling
+
+- The dataset videos are **git-ignored** (`data/.gitignore`) and are not redistributed here.
+- Face crops are never committed: `samples/logs/` is ignored, and `samples/` contains only aggregate
+  artefacts (events, log lines, metrics, database rows) from one real run.
+- The `embedding` column in `samples/visitors.db` is replaced by a 74-byte explanatory placeholder,
+  not a biometric template — this is true in **every revision of that file in Git history** (checked).
+- The dashboard shows aggregate counts and recent error lines (which may include a numeric
+  `face_id`), never crops, embeddings or a per-visitor movement history, and opens files read-only.
+- Benchmark logs contain no paths, user names, crops or face data — only scorecards and counters.
+- **Submission caveat:** if the organisers require sample crops as submission artefacts, they must be
+  supplied through their own private channel, not committed to the public repository.
 
 ## Model licences
 

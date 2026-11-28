@@ -8,7 +8,8 @@ It reads the output directory the counter wrote (`scorecard.json`, `metrics.json
 imported from `vcount`, so a problem here cannot affect a run, and nothing here can change the output:
 the files are opened read-only.
 
-Privacy: it shows aggregate counts only -- no crops, no embeddings, no per-visitor movement history.
+Privacy: it shows aggregate counts and recent ERROR lines only -- no crops, no embeddings, no
+    per-visitor movement history. An ERROR line can name a numeric face_id (never a name or a face).
 """
 import argparse
 import json

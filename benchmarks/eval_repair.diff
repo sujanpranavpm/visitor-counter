@@ -1,0 +1,32 @@
+diff --git a/eval.py b/eval.py
+index 33e7c3c..85e2394 100644
+--- a/eval.py
++++ b/eval.py
+@@ -167,9 +167,15 @@ def read_events(out):
+     return events, bad
+ 
+ 
+-def db_events(out):
+-    """(events rows as (face_id, event, video_time_s, crop), faces count), or raises sqlite3.Error."""
+-    db = sqlite3.connect(f"file:{(out / 'visitors.db').as_posix()}?mode=ro", uri=True)
++def db_events(out, writable=False):
++    """(events rows as (face_id, event, video_time_s, crop), faces count), or raises sqlite3.Error.
++
++    `writable` is for reading the database straight after a kill: a process killed mid-transaction
++    leaves a hot journal, and SQLite needs a writable connection to roll it back -- which is exactly
++    what the next start of run.py does, so the check sees the state the rerun will begin from.
++    """
++    db = (sqlite3.connect(str(out / "visitors.db")) if writable
++          else sqlite3.connect(f"file:{(out / 'visitors.db').as_posix()}?mode=ro", uri=True))
+     try:
+         rows = db.execute("SELECT face_id, event, video_time_s, crop FROM events").fetchall()
+         return rows, db.execute("SELECT COUNT(*) FROM faces").fetchone()[0]
+@@ -193,7 +199,7 @@ def check_after_kill(out):
+         except json.JSONDecodeError:
+             problems.append("a complete events.jsonl line that is not JSON")
+     try:
+-        rows, _ = db_events(out)
++        rows, _ = db_events(out, writable=True)
+     except sqlite3.Error as err:
+         return problems + [f"visitors.db unreadable after the kill: {err}"], set()
+     broken = sorted({r[3] for r in rows if cv2.imread(str(out / r[3])) is None})

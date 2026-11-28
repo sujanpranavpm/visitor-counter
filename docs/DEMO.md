@@ -84,7 +84,16 @@ ls out/demo/logs/entries/*/
 sqlite3 out/demo/visitors.db "SELECT * FROM events"
 ```
 
-Show the crops and the log lines. Then the RTSP path (live round):
+Show the crops and the log lines. Then the RTSP path (live round). Measured on 2026-11-28 against a
+local server: 13.3 fps on a 25 fps H.265 stream, publisher killed and restarted mid-run, reconnected,
+same `face_id`s after the restart (`benchmarks/rtsp_2026-11-28.log`). With no camera to hand, replay a
+video into mediamtx and point `--source` at it:
+
+```bash
+ffmpeg -re -i data/record_20250620_190324.mp4 -c copy -f rtsp rtsp://127.0.0.1:8554/cam
+```
+
+then:
 
 ```bash
 python run.py --source rtsp://<camera-url> --config config.json --out out/live

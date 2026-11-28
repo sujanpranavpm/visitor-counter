@@ -15,6 +15,7 @@ benchmarks/kill_test.log         kill mid-write, rerun, output re-checked
 benchmarks/reverify_2026-11-27.log  re-run of the submitted build on a busy host (see below)
 benchmarks/workers_2026-11-28.log   worker-count sweep for the concurrent detector sessions
 benchmarks/paired_2026-11-28.log    original and final paired in one session, 2026-11-28
+benchmarks/rtsp_2026-11-28.log      live RTSP round: local server, publisher killed mid-run, reconnected
 ```
 
 Those logs are the verbatim output of `eval.py` with one edit: the local absolute path on the
@@ -316,6 +317,63 @@ the original retry schedule exactly; the code's default is 1 for that reason.
 The alternative — removing the retry entirely — was rejected: it saves twice as much and could lose
 a visitor, which the rules treat as a failed run ("a faster pipeline that loses or corrupts events
 does not count").
+
+## `detection_frame_skip: 3` — measured, and rejected (2026-11-28)
+
+Skip 3 was the last cheap speed lever: it cuts detection cycles by a third with no code change. It was
+measured the way everything else here was — back to back with the shipped value on the reference video,
+one process each, `eval.py --baseline` — and it does what it promises, and something else as well:
+
+| | `detection_frame_skip: 2` (shipped) | `detection_frame_skip: 3` |
+| --- | --- | --- |
+| Throughput | 17.11 fps | **22.26 fps (+30%)** |
+| CPU-seconds | 608.9 | 461.3 |
+| p50 / p95 latency | 697.7 / 1358.7 ms | 449.8 / 1157.3 ms |
+| Events / visitors | 6 / 3, PASS | 8 / 3, PASS |
+| Match with the shipped output | — | **2 of 6 events within 0.25 s** |
+
+The extra event pair is not a timestamp shift; it is a different visit:
+
+```
+skip 2:  entry 3 @ 41.46   exit 3 @ 49.45
+skip 3:  entry 3 @ 42.30   exit 3 @ 46.62   entry 3 @ 47.94   exit 3 @ 49.49
+```
+
+Visitor 3's face is missed for longer than `track_max_age_s` (1.0 s) mid-visit: at skip 3 a face at the
+edge of the frame can go a run of cycles without a detection, the track expires, and the visit closes
+and reopens 1.3 s later under the same `face_id`. The visitor count is unchanged, but that is an
+**invented repeat visit** — an occupancy or dwell-time report built on these events would be wrong.
+Entry timestamps also move by up to 0.4 s, not the 0.12 s the longer detection gap alone suggests,
+because the first detection now lands a cycle later.
+
++30% is real and it is still the wrong trade: the rules judge speed and correctness together. So
+`detection_frame_skip` stays at 2 and `config.json` is unchanged — but the numbers are here, so the
+decision does not rest on an opinion. It was not repeated on the other two videos: the failure is a
+track-expiry mechanism, not clip content, and one video that splits a visit disqualifies the setting.
+
+## Live RTSP round, 2026-11-28
+
+The file path cannot exercise `LiveSource`, so the reference video was published to a local RTSP
+server (mediamtx, RTSP/TCP, H.265 2688x1520 25 fps) and the run driven for 45 s through `run.py`'s own
+wiring, with the publisher **killed 20 s in and restarted 8 s later**. Verbatim output:
+`benchmarks/rtsp_2026-11-28.log`.
+
+- **It counts on a live stream.** 937 frames read, 607 processed, 302 detection cycles, 2 visitors,
+  every entry with its exit, at 13.31 fps on a stream arriving at 25 fps. `LiveSource` keeps the latest
+  frame and drops the rest, so the counter lags by one frame instead of falling further behind.
+- **It survives the drop.** `frames_read` is flat for the ~7 s between the kill and the restart, the
+  reconnect is retried once a second, and reading resumes with no restart of the counter.
+- **Video time stays monotonic across the drop** (last timestamp + 1 ms), no gaps over 0.5 s.
+- **Identity survives the drop.** The restarted publisher replays the file from 0 s, and both faces
+  come back as `face_id` 1 and 2 instead of registering two new visitors — the gallery, not the
+  tracker, which is what a camera reboot needs.
+- **Both warnings come from the publisher's abrupt cut, not the counter**: one `Could not find ref with
+  POC` HEVC warning per drop as the H.265 stream is cut mid-GOP; the decoder recovers and the run
+  continues. The `404 Not Found` lines are the reconnect attempts while the path had no publisher.
+- **What is still expensive on live** is the prefetch depth: 8 frames of a live stream at 25 fps
+  arriving and 13 fps processed is ~0.3 s of pure lag, visible in the 1 500 ms p95. `prefetch_frames: 1`
+  is the knob for a latency-critical camera; the default stays 8 because that is the file path's value
+  and one config serves both modes.
 
 ## Reliability results
 

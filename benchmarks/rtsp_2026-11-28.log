@@ -1,0 +1,81 @@
+# Live RTSP round, 2026-11-28
+
+The file path cannot exercise `LiveSource`, so the RTSP path was measured against a real stream.
+
+Setup, all local: mediamtx v1.21.4 on `127.0.0.1:8554`; publisher = ffmpeg remuxing
+`data/record_20250620_190324.mp4` (H.265, 2688x1520, 25.03 fps) with `-c copy -f rtsp
+-rtsp_transport tcp`; consumer = run.py's own wiring (`open_source` -> `Store` -> `load_models` ->
+`Pipeline` -> `run`), driven for 45 s with a timer in place of Ctrl+C, because a Windows shell cannot
+deliver SIGTERM to a child process. Every call on the counter's side is the call `run.py` makes.
+
+Schedule: stream starts, counter starts; **the publisher is killed 20 s in and restarted 8 s later**.
+The restarted publisher replays the file from the beginning, so a run that survives the drop has to
+keep its video-time axis and its face identities across it.
+
+Verbatim output of the run:
+
+```
+  t=  5.0s frames_read=137 (+137 in 5s) processed=100
+  t= 10.0s frames_read=262 (+125 in 5s) processed=196
+  t= 15.0s frames_read=387 (+125 in 5s) processed=260
+  t= 20.0s frames_read=479 (+92 in 5s) processed=315
+  t= 25.0s frames_read=479 (+0 in 5s) processed=315
+  t= 30.0s frames_read=547 (+68 in 5s) processed=348
+  t= 35.0s frames_read=672 (+125 in 5s) processed=414
+  t= 40.0s frames_read=798 (+126 in 5s) processed=526
+  t= 45.0s frames_read=923 (+125 in 5s) processed=604
+
+metrics: {'frames_read': 937, 'frames_processed': 607, 'fps': 13.31, 'latency_ms_p95': 1500.8, 'wall_s': 45.59}
+work: {'detector_calls': 302, 'embeddings': 71, 'mirror_calls': 67, 'mirror_skipped': 70}
+video_time monotonic: True, first 0.00s last 35.99s, gaps>0.5s: []
+visitors=2 events=8
+  t=   3.12 entry face 1
+  t=   7.55 entry face 2
+  t=   8.71 exit  face 1
+  t=   9.07 exit  face 2
+  t=  27.09 entry face 1
+  t=  30.16 entry face 2
+  t=  32.32 exit  face 1
+  t=  33.12 exit  face 2
+[hevc @ 0000018f6b04e780] Could not find ref with POC 38
+[rtsp @ 0000018f7170ed40] method DESCRIBE failed: 404 Not Found
+[rtsp @ 0000018f6b206480] method DESCRIBE failed: 404 Not Found
+[rtsp @ 0000018f6b206740] method DESCRIBE failed: 404 Not Found
+[rtsp @ 0000018f6b205c40] method DESCRIBE failed: 404 Not Found
+[rtsp @ 0000018f6b205c40] method DESCRIBE failed: 404 Not Found
+[rtsp @ 0000018f6b205f00] method DESCRIBE failed: 404 Not Found
+[rtsp @ 0000018f6b205400] method DESCRIBE failed: 404 Not Found
+[hevc @ 0000018f4e8ce9c0] Could not find ref with POC 21
+```
+
+Server side, at the drop and at the recovery:
+
+```
+INF [RTSP] [session 4fe235cd] destroyed: torn down by 127.0.0.1:60563
+INF [RTSP] [conn 127.0.0.1:60553] opened
+INF [RTSP] [conn 127.0.0.1:60553] closed: no stream is available on path 'cam'
+   ... one attempt per second for ~7 s ...
+INF [path cam] stream is available and online, 1 track (H265)
+INF [RTSP] [session 4fe235cd] is reading from path 'cam', with TCP, 1 track (H265)
+```
+
+Reading:
+
+- **Live works.** 937 frames read, 607 processed, 302 detection cycles, 2 visitors, every entry with
+  its exit, on a stream arriving at 25 fps while the pipeline runs at 13.31 fps. `LiveSource` keeps
+  only the latest frame, so the counter lags by one frame instead of falling further behind: the
+  +125 frames/5 s the reader saw is 25 fps of arrival, of which the pipeline consumed ~13 fps.
+- **The drop is survived.** `frames_read` is flat for the 7 s between the kill and the restart, the
+  reconnect is retried once a second (`reconnect_s: 1.0`), and then reading resumes with no restart of
+  the counter and no loss of output.
+- **Video time stays monotonic across the drop** (offset = last timestamp + 1 ms), no gaps over 0.5 s.
+- **Identity survives the drop.** The restarted publisher replays the file from 0 s, and the two faces
+  come back as `face_id` 1 and 2 — entries at 27.09 s and 30.16 s — instead of registering two new
+  visitors. That is the gallery, not the tracker, which is the behaviour a camera reboot needs.
+- **Both warnings come from the publisher's abrupt cut, not from the counter.** Killing ffmpeg
+  mid-GOP produces one `Could not find ref with POC` HEVC warning per drop; the decoder recovers and
+  the run continues. The `404` lines are the reconnect attempts while the path had no publisher.
+- **The remaining live cost is the prefetch depth.** At 25 fps arriving and 13 fps processed, the
+  prefetcher's 8 frames are ~0.3 s of pure lag, visible in the 1 500 ms p95. For a latency-critical
+  camera `prefetch_frames: 1` is the knob; the shipped default stays 8 because that is the value the
+  file path needs and one config serves both modes.

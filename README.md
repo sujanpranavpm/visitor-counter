@@ -55,6 +55,9 @@ python run.py --source data/record_20250620_190324.mp4 --config config.json --ou
 - A file is processed to the end, then the program exits with code 0.
 - A live stream runs until Ctrl+C or SIGTERM.
 - If a live stream drops, it is reconnected.
+- That path was measured on 2026-11-28 against a local RTSP server (H.265, 2688x1520, 25 fps),
+  including a publisher killed 20 s into the run and restarted: the drop is survived, video time
+  keeps increasing and visitors keep their `face_id`s. `benchmarks/rtsp_2026-11-28.log` has the run.
 - Ctrl+C or SIGTERM stops cleanly at any time: pending events are written and `metrics.json` is saved.
 - Running again into an existing output directory continues it: known faces are loaded from `visitors.db`, so a returning visitor keeps their `face_id`.
 - A bad `config.json`, a missing model file or an unopenable video fails in milliseconds with an
@@ -133,7 +136,10 @@ startup (`vcount/config.py`); a bad one is reported with the key and the reason.
 
 `det_input_size` and `detection_frame_skip` are the two speed/recall knobs. Both are left at the
 original values: the speed in this repository comes from the engineering, not from trading away
-detections.
+detections. `detection_frame_skip: 3` was measured as the last cheap lever — **+30% throughput**
+(22.26 vs 17.11 fps) — and rejected because it splits one visitor's visit into two: the track
+expires between detections and the visit reopens as an invented re-entry. The run is in
+[RESULTS.md](RESULTS.md); it is a deliberate trade, not free speed.
 
 ## Output (`--out` directory)
 
@@ -292,6 +298,9 @@ not. [RESULTS.md](RESULTS.md) has both pairings and the worker sweep.
 - **Durability is guaranteed for a killed process, not for a power cut.** `PRAGMA synchronous=NORMAL`
   and a flushed `events.jsonl` survive a `SIGKILL`/`TerminateProcess`; an OS crash mid-write could
   need `visitors.db` restored from backup. This is documented in `vcount/store.py`.
+- **On a live stream the prefetcher still holds `prefetch_frames` frames** (8), which at 25 fps
+  arriving and 13 fps processed is ~0.3 s of avoidable lag in p95. `prefetch_frames: 1` is the knob
+  for a latency-critical camera; the shipped value is the file path's, because one config serves both.
 - **Detection recall is unchanged but not improved**: small or side-on faces are still missed exactly
   as before, and the quality gate still refuses to register blurry crops.
 - The 60 s comparison uses the video the original README documents; the organisers' unseen videos,

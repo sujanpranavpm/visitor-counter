@@ -254,8 +254,11 @@ graph loading and kernel planning per detection cycle, plus 48 full-resolution f
 12 MB PNG per event. The inference itself is ~85 ms.
 
 **"Could you have just skipped more frames?"**
-Yes, and it would have been faster and worse — `detection_frame_skip` trades detections for speed and
-the rules judge output and speed together. It is unchanged at 2, as is `det_input_size` at 640.
+I tried it instead of arguing about it. `detection_frame_skip: 3` gave **+30%** (22.26 vs 17.11 fps)
+and broke the output: visitor 3's track expired mid-visit, so the run produced 8 events against 6 —
+an extra entry/exit pair under the same `face_id`, i.e. an invented repeat visit — with entry times
+moved by up to 0.4 s. The rules judge output and speed together, so it stays at 2, as does
+`det_input_size` at 640. Numbers and the event diff are in `RESULTS.md`.
 
 **"How do you know the output is unchanged?"**
 `eval.py --baseline` compares event type, order and time within 0.25 s: 6/6 on the reference video,
@@ -276,15 +279,21 @@ Bounded queue (8 × 12.2 MB ≈ 98 MB), two ONNX arenas, Python + OpenCV + numpy
 grows (0.0 MB over the run) and it is independent of video length.
 
 **"What about a live RTSP stream?"**
-`LiveSource` is untouched: a reader thread keeps only the latest frame, reconnects on drop, and video
-time keeps increasing across reconnects. `run.py` stops on Ctrl+C/SIGTERM at a frame boundary, closes
-open visits (one exit each) and writes `metrics.json`. A smaller prefetch depth is if anything better
-for live latency.
+Tested rather than assumed. A local RTSP server was fed the reference video (H.265, 25 fps) and the
+publisher was killed 20 s into a 45 s run and restarted 8 s later. The counter read 937 frames and
+processed 607 — 13.3 fps on a 25 fps stream, because live keeps the latest frame and lags by a frame
+instead of falling further behind — rode out the 7 s outage with one reconnect attempt per second,
+kept video time monotonic across the drop, and recognised both faces as the same `face_id`s after
+the publisher restarted from the beginning of the file, so no visitor was invented. Remaining live
+cost: the prefetcher still holds 8 frames, ~0.3 s of lag; `prefetch_frames: 1` is the knob.
+`benchmarks/rtsp_2026-11-28.log` is the run.
 
 **"What would you do next with more time?"**
-Measure a two-worker detector pool properly (the run uses ~5 of 12 cores, so there is headroom), and
-an ROI-crop detector pass that reuses the previous box instead of a full-frame inference. Both need
-careful measurement — the last attempt at concurrency was abandoned because it was not stable.
+An ROI-crop detector pass that reuses the previous box instead of a full-frame inference: the only
+structural win left, and a recall gamble on people entering at the frame edge. Everything cheaper
+has been measured and either shipped (four detector sessions, `mirror_every`, bounded prefetch,
+buffered store) or rejected (`detection_frame_skip: 3`, `det_input_size` below 640, more than four
+sessions).
 
 **"Is anything hard-coded for a particular video?"**
 No. Nothing branches on filename, resolution, duration or content. `prefetch_frames`, `mirror_every`,
@@ -296,6 +305,6 @@ Session reuse (the 296 ms per call), then the session options (~3.6× on inferen
 bound (memory and queueing latency, +54% throughput), then `mirror_every` (+22%).
 
 **"How would you make it faster without touching the models?"**
-A second detector worker measured properly; batching two detection cycles' frames; or an ONNX graph
-optimisation pass cached to disk (`optimized_model_filepath`), which would only shorten startup since
-sessions are already built once.
+The second detector worker is shipped — four of them, +23% — so what is left is batching two
+detection cycles into one inference, or an ONNX graph optimisation pass cached to disk
+(`optimized_model_filepath`), which would only shorten startup since sessions are already built once.

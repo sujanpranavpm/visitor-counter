@@ -52,6 +52,7 @@ def test_unknown_key_is_ignored(tmp_path):
     ("registration_min_quality", -0.1),
     ("track_max_age_s", -1),
     ("num_threads", -4),
+    ("detector_workers", 0),
     ("detection_frame_skip", "two"),
 ])
 def test_invalid_values_are_rejected(tmp_path, key, value):

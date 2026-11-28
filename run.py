@@ -51,7 +51,7 @@ def main():
         print(f"error: cannot create output directory {out}: {err}", file=sys.stderr)
         return 2
 
-    store = source = None
+    store = source = pipeline = None
     metrics, visitors, error = {}, 0, None
     try:
         # The source is opened before the models, so a bad path fails in milliseconds rather than
@@ -72,6 +72,11 @@ def main():
             try:
                 source.close()
             except Exception:  # a capture that fails to close must not hide the real error
+                pass
+        if pipeline is not None:
+            try:
+                pipeline.close()
+            except Exception:  # a pool that fails to stop must not hide the real error
                 pass
         if store is not None:
             try:

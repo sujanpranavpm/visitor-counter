@@ -187,6 +187,68 @@ def test_two_faces_are_two_visitors(tmp_path):
     assert len({e["face_id"] for e in evs}) == 2
 
 
+class FrameDetector:
+    """Stateless: the answer depends only on the frame, so it is safe to run on several threads."""
+
+    def __init__(self, boxes=((100, 100, 200, 200),)):
+        self.boxes = boxes
+        self.calls = 0
+
+    def detect(self, frame):
+        self.calls += 1
+        return [Detection(np.array(b, np.float32), 0.9, landmarks(b)) for b in self.boxes]
+
+
+class ListSource:
+    frames_read = 0
+    ended = True
+
+    def __init__(self, count, step=0.1):
+        import time
+
+        self.frames = iter([(frame(), i * step, time.perf_counter()) for i in range(count)])
+
+    def read(self, timeout=None):
+        try:
+            item = next(self.frames)
+            self.frames_read += 1
+            return item
+        except StopIteration:
+            return None
+
+    def close(self):
+        pass
+
+
+def test_two_detector_workers_change_nothing_in_the_output(tmp_path):
+    """Overlapping the cycles may not change what is detected, when, or in which order it is applied."""
+    from vcount.pipeline import run
+    from vcount.pool import DetectorPool
+
+    def scenario(directory, workers):
+        import threading
+
+        Path(directory).mkdir(parents=True, exist_ok=True)
+        store = Store(directory)
+        pipe = Pipeline(
+            config(detection_frame_skip=2), DetectorPool([FrameDetector() for _ in range(workers)]), FakeEmbedder(), store
+        )
+        try:
+            metrics = run(pipe, ListSource(13), threading.Event())
+        finally:
+            pipe.close()
+            store.close()
+        return events(directory), metrics
+
+    one_events, one_metrics = scenario(tmp_path / "one", 1)
+    two_events, two_metrics = scenario(tmp_path / "two", 2)
+
+    assert one_events == two_events
+    assert [e["event"] for e in two_events] == ["entry", "exit"]
+    assert two_metrics["work"] == one_metrics["work"]
+    assert two_metrics["frames_processed"] == one_metrics["frames_processed"] == 13
+
+
 def test_metrics_shape(tmp_path):
     from vcount.pipeline import run
 

@@ -9,6 +9,7 @@ from pathlib import Path
 # key: (type, minimum, maximum, default). Bounds are inclusive; None means unbounded.
 SPEC = {
     "num_threads": (int, 0, 256, 0),
+    "detector_workers": (int, 1, 8, 1),
     "detection_frame_skip": (int, 1, 1000, 2),
     "det_input_size": (int, 64, 2048, 640),
     "det_conf": (float, 0.0, 1.0, 0.5),

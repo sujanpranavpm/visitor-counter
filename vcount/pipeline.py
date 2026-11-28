@@ -2,12 +2,13 @@
 import queue
 import threading
 import time
-from collections import Counter
+from collections import Counter, deque
 
 import numpy as np
 
 from .align import align_face, face_quality
 from .detector import Detection
+from .pool import DetectorPool
 from .recognition import Gallery
 from .tracker import Tracker
 from .visits import Visits
@@ -35,7 +36,9 @@ def unmirror(dets, width):
 
 class Pipeline:
     def __init__(self, cfg, detector, embedder, store):
-        self.detector = detector
+        # `detector` comes from models.load_models as a DetectorPool; a single Detector is wrapped in
+        # a one-worker pool so there is one code path, not two.
+        self.pool = detector if isinstance(detector, DetectorPool) else DetectorPool([detector])
         self.embedder = embedder
         self.store = store
         self.log = store.log
@@ -53,17 +56,38 @@ class Pipeline:
         self.mirror_every = max(1, int(cfg.get("mirror_every", 1)))
         self.empty_cycles = 0
         self.frame_idx = 0
+        # Detection cycles held in flight. One worker has nothing to overlap, so its cycles are
+        # applied immediately; with more, `workers + 1` are queued, which keeps the other worker busy
+        # through a mirror retry instead of leaving it idle.
+        self.window = 1 if self.pool.workers == 1 else self.pool.workers + 1
+        self.cycles = deque()
+        self.latencies = []  # ms from frame read to frame finished, in frame order
+        self.finished = []  # perf_counter at which each frame finished, in frame order
         # Counters reported in metrics.json (the scorecard ignores unknown keys): they show how much
         # work the run actually did, which is what explains a speed figure.
         self.stats = Counter()
         self.log.info("start: %d known faces", len(self.gallery.embs))
 
-    def process(self, frame, t):
+    def process(self, frame, t, read_t=None):
+        """Queue this frame; once the in-flight window is full, apply the oldest cycle."""
+        if read_t is None:
+            read_t = time.perf_counter()
         self.frame_idx += 1
         if (self.frame_idx - 1) % self.skip:
+            self._finished(read_t)
             return  # detection runs on every `detection_frame_skip`-th frame
+        self.cycles.append((frame, t, read_t, self.pool.submit(frame)))
+        while len(self.cycles) >= self.window:
+            self._apply()
 
-        dets = self.detector.detect(frame)
+    def _apply(self):
+        """Resolve the oldest queued cycle, then track, recognise and store it.
+
+        Applying a cycle a frame or two after its frame was read changes no output: every event is
+        stamped with the frame's own video time and the cycles are applied in frame order.
+        """
+        frame, t, read_t, future = self.cycles.popleft()
+        dets = future.result()
         self.stats["detector_calls"] += 1
         if not dets:
             # Nothing found: try the mirror image as well. The detector misses more faces turned to
@@ -71,7 +95,7 @@ class Pipeline:
             # inference, and on an empty scene it is pure overhead, so it honours `mirror_every`.
             self.empty_cycles += 1
             if self.empty_cycles % self.mirror_every == 0:
-                dets = unmirror(self.detector.detect(np.ascontiguousarray(frame[:, ::-1])), frame.shape[1])
+                dets = unmirror(self.pool.submit(frame, mirror=True).result(), frame.shape[1])
                 self.stats["mirror_calls"] += 1
             else:
                 self.stats["mirror_skipped"] += 1
@@ -100,6 +124,16 @@ class Pipeline:
         for ev in self.visits.expire(t):
             self.store.add_event(ev)
         self.store.flush()
+        self._finished(read_t)
+
+    def _finished(self, read_t):
+        """Record one frame's read-to-finished latency, in frame order."""
+        now = time.perf_counter()
+        self.latencies.append((now - read_t) * 1000.0)
+        self.finished.append(now)
+
+    def close(self):
+        self.pool.close()
 
     def _recognise(self, tr, frame, t, crop):
         """Embed this track's current face, then match, register or re-identify it.
@@ -135,7 +169,9 @@ class Pipeline:
             self.gallery.add(tr.face_id, emb)
 
     def finish(self):
-        """End of a file: close every open visit."""
+        """End of a file: apply the cycles still in flight, then close every open visit."""
+        while self.cycles:
+            self._apply()
         for ev in self.visits.close_all():
             self.store.add_event(ev)
         self.store.flush()
@@ -186,7 +222,6 @@ class Prefetcher:
 
 def run(pipeline, source, stop, prefetch_frames=PREFETCH_FRAMES):
     """Frame loop. Returns the metrics.json dict."""
-    latencies, done = [], []  # per frame: read-to-finished in ms, finish time in s since start
     frames = Prefetcher(source, depth=max(1, int(prefetch_frames)))
     ended = False
     start = time.perf_counter()
@@ -199,22 +234,22 @@ def run(pipeline, source, stop, prefetch_frames=PREFETCH_FRAMES):
             if item is None:
                 continue
             frame, video_t, read_t = item
-            pipeline.process(frame, video_t)
-            now = time.perf_counter()
-            latencies.append((now - read_t) * 1000.0)
-            done.append(now - start)
+            pipeline.process(frame, video_t, read_t)
     finally:
         frames.close()
     wall = time.perf_counter() - start
     if ended:
         pipeline.finish()
 
-    lat = np.array(latencies) if latencies else np.zeros(1)
+    # Recorded by the pipeline, because a cycle's work can finish a frame or two after the frame
+    # that started it; timing it here would hide the latency that overlapping the cycles adds.
+    lat = np.array(pipeline.latencies) if pipeline.latencies else np.zeros(1)
+    done = [t - start for t in pipeline.finished]
     return {
         "frames_read": source.frames_read,
-        "frames_processed": len(latencies),
+        "frames_processed": len(pipeline.latencies),
         "wall_s": round(wall, 2),
-        "fps": round(len(latencies) / wall, 2) if wall > 0 else 0.0,
+        "fps": round(len(pipeline.latencies) / wall, 2) if wall > 0 else 0.0,
         "latency_ms_p50": round(float(np.percentile(lat, 50)), 1),
         "latency_ms_p95": round(float(np.percentile(lat, 95)), 1),
         "latency_ms_max": round(float(lat.max()), 1),

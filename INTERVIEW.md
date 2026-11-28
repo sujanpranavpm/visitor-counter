@@ -210,7 +210,7 @@ database needs write access to its `-shm` file, which would make the evaluator's
 - **Four detector sessions** running at once, each with its own ONNX session and preprocessing
   buffers, with the cycles still applied in frame order: +23% over a single session, and enough to
   reach real time on this laptop while it is cool.
-- Measured end state: **17–25 fps, 0.6x–1.0x real time depending on the clock state** — 25.4 fps
+- Measured end state: **13.9–25.4 fps, 0.55x–1.02x real time depending on the clock state** — 25.4 fps
   (1.02x) cold, 16.5–18.7 fps (0.66–0.75x) hot, 13.9 fps (0.55x) worst — 7.37 of 12 cores busy, 443
   CPU-seconds, 645 MB peak, +1.2 MB growth over the run, against 1.5–4.1 fps for the original in the
   same sessions. Quote the range: the best run alone is a claim the machine cannot repeat on demand.
@@ -243,8 +243,8 @@ I also used the `work` counters in `metrics.json` to confirm the pipeline actual
 | PNG dump removed outright | `logs/frames/*.png` is never produced | not in the output format, unused, 12 MB per event |
 | `synchronous=NORMAL` | not power-loss safe | the requirement is surviving a killed process |
 | no thread tuning in config | maybe a few % left on the table | the sweep was inside the noise band; a constant tuned here would not transfer |
-| four concurrent sessions | ~200 MB more peak memory and a wider in-flight window | measured +23% and 0.6x–1.0x real time (1.02x cold); the sweep stops at four because the package's power budget saturates there, and nothing was shipped unmeasured |
-| 0.6x–1.0x real time, never a clean 1.0x | the ceiling is the machine's clock state, not the code | 25.4 fps cold, 17–19 fps hot, 13.9 fps worst; the rest is the detector, and its weights and input size are fixed by the rules |
+| four concurrent sessions | ~200 MB more peak memory and a wider in-flight window | measured +23% and 0.55x–1.02x real time (1.02x cold); the sweep stops at four because the package's power budget saturates there, and nothing was shipped unmeasured |
+| 0.55x–1.02x real time, never a clean 1.0x | the ceiling is the machine's clock state, not the code | 25.4 fps cold, 16.5–18.7 fps hot, 13.9 fps worst; the rest is the detector, and its weights and input size are fixed by the rules |
 
 ---
 

@@ -9,13 +9,13 @@ and exit events. Everything runs on the CPU with ONNX Runtime and OpenCV.
 
 The model weights, the commands, the output format and the event semantics are unchanged from the
 original repository. What changed is the pipeline around them: on the reference video the submitted
-build runs at **17–25 fps — 0.6x to 1.0x real time** on this 15 W laptop — against the original's
+build runs at **13.9–25.4 fps — 0.55x to 1.02x real time** on this 15 W laptop — against the original's
 1.5–4.1 fps, for an identical event list, with ~91% less CPU time and ~52% less peak memory. The
 best run is 25.4 fps (1.02x) from a cold start; 16.5–18.7 fps (0.66–0.75x) is what the same build settles
 at once the package has throttled, and 13.9 fps (0.55x) is the worst run measured. The range is the
 honest figure: the remaining cost is the detector, and the machine's clock state decides the rest.
 
-The speedup is **4.5x–8.6x, not one number**, and [RESULTS.md](RESULTS.md) says why: the original
+The speedup is **4.6x–8.6x, not one number**, and [RESULTS.md](RESULTS.md) says why: the original
 spends most of its time in single-core work that scales with how fast the machine is running, while
 the new pipeline is bound by parallel inference, so the ratio between them depends on the machine's
 clock/thermal state. Both pairings are committed, and the output matched the baseline in every one.
@@ -292,7 +292,7 @@ not. [RESULTS.md](RESULTS.md) has both pairings and the worker sweep.
   cycle is now retried on the next one (≤ 0.08 s later at 25 fps and `detection_frame_skip: 2`),
   which is far inside `track_max_age_s` (1.0 s), `exit_grace_s` (2.0 s) and the evaluator's 0.25 s
   comparison tolerance. Setting it back to `1` restores the original behaviour exactly.
-- **0.6×–1.0× real time on this laptop, depending on how hot it is**: 1.02× (25.4 fps) from a cold
+- **0.55×–1.02× real time on this laptop, depending on how hot it is**: 1.02× (25.4 fps) from a cold
   start, 0.66–0.75× (16.5–18.7 fps) after 15 minutes of continuous benchmarking as the 15 W package
   throttles, 0.55× (13.9 fps) in the worst run measured. The remaining cost is the detector itself,
   unchanged weights and unchanged input size. Quote the range, not the best run.

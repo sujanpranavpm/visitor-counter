@@ -161,7 +161,7 @@ is running, and 8.6x is the pairing where both were measured in the same, therma
 What does not move, in any of these runs: **6 of 6 baseline events matched within 0.25 s**, the same
 crops, rows and log lines, and the same `work` counters (751 detector calls, 254 mirror calls, 46
 embeddings). The honest summary is that the submitted build is **4.6x–8.6x faster**, and that it runs
-at **0.6x–1.0x real time on this laptop** depending on the clock state — not that 8.6x or 1.02x
+at **0.55x–1.02x real time on this laptop** depending on the clock state — not that 8.6x or 1.02x
 reproduces on demand. The throughput measured on this build, reference video, submitted config, is
 13.88–25.45 fps (0.55x–1.02x): 25.45 cold, 16.51–18.70 once the 15 W package has throttled, 13.88
 in the worst run. Quote that range; a single number here is a claim about the fan, not the code.
@@ -464,7 +464,7 @@ personal data, deterministic, ~2 s.
 - **Throughput still degrades during a run** (−26% from first to last tenth on the 60 s video). It is
   thermal/power, not a leak: memory growth is 0.0 MB and CPU per detection is flat. The original
   showed the same shape.
-- **0.6×–1.0× real time, not 1.02×**: 25.45 fps (1.02×) is a cold-start figure, 16.51–18.70 fps
+- **0.55×–1.02× real time, not 1.02×**: 25.45 fps (1.02×) is a cold-start figure, 16.51–18.70 fps
   (0.66–0.75×) is the same build after the 15 W package has throttled, and 13.88 fps (0.55×) is the
   worst run measured. The remaining cost is the detector itself; the weights and the 640 input are
   unchanged by rule, so the next large win would have to come from detecting on predicted regions

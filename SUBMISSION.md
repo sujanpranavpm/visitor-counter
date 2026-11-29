@@ -13,7 +13,7 @@ Analytics Hackathon. Deadline **30 November, 10:00 AM IST**. Submission form:
 | --- | --- | --- |
 | GitHub repository | <https://github.com/sujanpranavpm/visitor-counter> | DONE |
 | Demonstration video | <https://www.youtube.com/watch?v=8F9VOPOidlA> | DONE |
-| Google Form | the link in the line above (*Submit*); fields answered below | PENDING (not yet submitted) |
+| Google Form | the link in the line above (*Submit*); submitted 29 November 2026 with the answers below | DONE |
 | Final commit hash | the commit that contains this file — `git log -1 --format=%H`; also in the handover message | DONE |
 | Remote tracking | `origin https://github.com/sujanpranavpm/visitor-counter`, branch `master` | DONE |
 | Original checkpoint | `c1831b6` "Original unmodified visitor counter (hackathon baseline checkpoint)" | DONE |
@@ -38,7 +38,7 @@ wording, not against a summary.
 | 10 | "README.md: setup steps, assumptions, your final config.json and your machine's CPU, GPU and RAM." | README has Setup, a new *Assumptions* subsection, the submitted `config.json` verbatim, and a machine table (i7-1255U / Intel UHD unused / 15.7 GB). | DONE |
 | 11 | "End it with this line: This project is a part of a hackathon run by https://katomaran.com" | Last line of `README.md`, byte-exact. | DONE |
 | 12 | "Sample output from one of the videos: logs, face crops and database entries." | `samples/` now contains `events.jsonl`, `events.log`, `metrics.json`, `scorecard.json`, `visitors.db` **and the six crops** under `samples/logs/entries|exits/2026-11-29/`, each named by its event's `crop` field. Previously crops were withheld; the brief requires them, so they are included. | DONE |
-| 13 | "A Loom or YouTube video showing your system running and your final scorecard. (Without the video, your submission won't be reviewed.)" | <https://www.youtube.com/watch?v=8F9VOPOidlA>, recorded from `docs/DEMO.md`, 3–5 min, unlisted | DONE |
+| 13 | "A Loom or YouTube video showing your system running and your final scorecard. (Without the video, your submission won't be reviewed.)" | <https://www.youtube.com/watch?v=8F9VOPOidlA>, recorded from `docs/DEMO.md`, 3–5 min, **public on YouTube** | DONE |
 | 14 | "Code must be modular, scalable, and clearly commented." | `vcount/` modules single-purpose with docstrings; `dashboard.py` independent; README code map. | DONE |
 | 15 | "A frontend user interface is not required, but including one will be considered an added advantage." | `dashboard.py`, read-only status page; optional, documented in README. | DONE (optional item) |
 | 16 | "the live round runs your code on a live camera stream" | RTSP path implemented and measured against a local server with a mid-run publisher kill and reconnect: `benchmarks/rtsp_2026-11-28.log`. | DONE |
@@ -52,22 +52,23 @@ wording, not against a summary.
 | Biometric templates | `samples/visitors.db` `embedding` column contains a 74-byte placeholder in every revision, including this one. Rows are real, vectors are not. | DONE |
 | Personal names / local paths | **Current tree clean**: no `C:\Users`, `Downloads`, account name or e-mail in any tracked file (`git grep HEAD`). Benchmark logs had their absolute output path rewritten to a repo-relative one; no measured value touched. **History not clean**: `benchmarks/install_audit_2026-11-28.log` carried the Windows account name in pip's `Requirement already satisfied … in c:\users\…\vc_audit_venv` lines in commits `4764e7b` and `e7287bc`; it is replaced by `<fresh-venv>` from this commit on. Purging it from those two published commits needs a force-push, which was not done. | PARTIAL (history) |
 | Commit identity | Documentation commits: `Visitor Counter <dev@example.com>`. The owner's own commit `a5d82ea` carries their GitHub address — the repository is theirs, so that is expected, and it is not exposed anywhere else. | DONE |
-| Sample-crop distribution | The brief requires "sample output … face crops …"; see the authorisation note below. | PARTIAL |
+| Sample-crop distribution | The brief requires "sample output … face crops …" and the owner of the footage confirms consent from the people appearing in it; the demonstration video is public. See the note below. | DONE |
 
 ### Are the six face crops authorised for public distribution?
 
-The only authorisation in the workspace is the brief, which requires the submitted repository to
-contain "Sample output from one of the videos: logs, face crops and database entries." Publishing them
-in the submitted repository is therefore the method the brief itself defines. Nothing else here is a
-licence or a consent record: the videos belong to the organisers' dataset and no separate release for
-the people filmed was supplied with them.
+Two grounds, both stated:
 
-Residual risk, stated plainly: a public repository makes six low-resolution frames of people in that
-footage world-readable. No biometric template is published (`samples/visitors.db` holds a 74-byte
-placeholder). If the organisers or the people in the footage object, delete `samples/logs/` — the
-`crop` paths in `events.jsonl` and the database rows stay correct and regenerate with the command in
-`samples/README.md` — and supply the same six images through the organisers' private channel. The
-brief does not name a private channel, so this cannot be done more precisely without asking them.
+1. **The brief requires it.** The submitted repository must contain "Sample output from one of the
+   videos: logs, face crops and database entries." Publishing them here is the method the brief
+   defines.
+2. **Consent is confirmed.** The owner of the footage states that the people appearing in it consent
+   to its use and publication, and the demonstration video is now public on YouTube on the same basis.
+
+No biometric template is published: `samples/visitors.db` holds a 74-byte placeholder in every
+revision. Six low-resolution frames and no more. If that position ever changes, delete `samples/logs/`
+— the `crop` paths in `events.jsonl` and the database rows stay correct and regenerate with the
+command in `samples/README.md`. This record is the owner's confirmation, not a signed release held in
+the repository.
 
 ## Installation verification
 
@@ -113,8 +114,8 @@ shutdown, synthetic event persistence, pipeline interfaces.
 
 ## Remaining actions
 
-1. **Submit the form** — the only step left that is outside this repository. Use the answers below.
-2. Confirm the form's own field labels; if any field is not covered below, send me its wording.
+1. ~~**Submit the form**~~ — done, 29 November 2026, with the answers below.
+2. Confirm the form's own field labels against the answers below if it asks for anything not listed.
 3. Optional: re-run the 4K and third video with `detector_workers: 4` if those rows should be
    claimable for the submitted build (they stay labelled *intermediate build C*).
 4. Optional: ask the organisers whether the public repo may carry the six sample crops; if not,
@@ -198,4 +199,4 @@ Paste the value; do not paraphrase the numbers.
 - [x] No dataset videos, no biometric templates, no personal paths in the repository or its history
 - [x] Repository pushed; local `master` equals `origin/master`
 - [x] Demo video uploaded and linked
-- [ ] Google Form submitted (only remaining action; deadline 30 Nov, 10:00 AM IST)
+- [x] Google Form submitted 29 November 2026 (deadline 30 Nov, 10:00 AM IST)

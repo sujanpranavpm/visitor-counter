@@ -218,7 +218,7 @@ End on `README.md`'s attribution line.
 - [ ] Trade-offs and limitations stated, including the mirror-retry decision.
 - [ ] README attribution line visible at the end.
 - [ ] Video is 3–5 minutes, audio is audible, no copyrighted music.
-- [ ] Uploaded as **unlisted** YouTube or Loom; link pasted into `SUBMISSION.md` and the Google Form.
+- [x] Uploaded to **public** YouTube; link in `SUBMISSION.md` and in the submitted Google Form.
 - [ ] Recorded file kept locally (do not commit it; videos are large and may contain personal data).
 
 ---

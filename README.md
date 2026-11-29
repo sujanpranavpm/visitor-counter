@@ -447,10 +447,11 @@ event. The script that regenerated it is in [samples/README.md](samples/README.m
 
 - The dataset videos are **git-ignored** (`data/.gitignore`) and are not redistributed here.
 - **The six sample face crops are committed on purpose**, because the task requires "sample output
-  from one of the videos: logs, face crops and database entries". They are low-resolution frames of
-  people in the organisers' own supplied dataset, taken from one video, and exist only to demonstrate
-  that every event writes its crop (`logs/entries|exits/YYYY-MM-DD/`). No other crops are committed,
-  and none of the 23 supplied videos is.
+  from one of the videos: logs, face crops and database entries", and the owners of the footage
+  confirm that the people appearing in it consent to its use and publication. They are six
+  low-resolution frames from one video and exist only to demonstrate that every event writes its crop
+  (`logs/entries|exits/YYYY-MM-DD/`). No other crops are committed, and none of the 23 supplied videos
+  is.
 - The `embedding` column in `samples/visitors.db` is replaced by a 74-byte explanatory placeholder,
   not a biometric template — this is true in **every revision of that file in Git history** (checked).
   The task asks for database *entries*, not biometric templates, so the rows are real and the vectors
@@ -458,8 +459,8 @@ event. The script that regenerated it is in [samples/README.md](samples/README.m
 - The dashboard shows aggregate counts and recent error lines (which may include a numeric
   `face_id`), never crops, embeddings or a per-visitor movement history, and opens files read-only.
 - Benchmark logs contain no paths, user names, crops or face data — only scorecards and counters.
-- If the sample crops are not wanted in a public repository, delete `samples/logs/` and the `crop`
-  paths in `events.jsonl` still regenerate byte-for-byte with the command in `samples/README.md`.
+- If the organisers ask for the crops to be withdrawn, delete `samples/logs/`; the `crop` paths in
+  `events.jsonl` stay correct and regenerate byte-for-byte with the command in `samples/README.md`.
 
 ## Model licences
 

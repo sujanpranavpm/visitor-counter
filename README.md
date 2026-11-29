@@ -10,7 +10,7 @@ and exit events. Everything runs on the CPU with ONNX Runtime and OpenCV.
 The model weights, the commands, the output format and the event semantics are unchanged from the
 original repository. What changed is the pipeline around them: on the reference video the submitted
 build runs at **13.9–25.4 fps — 0.55x to 1.02x real time** on this 15 W laptop — against the original's
-1.5–4.1 fps, with the same events (all 6 matched within 0.25 s), ~93% less CPU time and ~29% less
+1.49–4.08 fps, with the same events (all 6 matched within 0.25 s), ~93% less CPU time and ~29% less
 peak memory in the submitted build. The
 best run is 25.45 fps (1.02x) from a cold start; 16.5–18.7 fps (0.66–0.75x) is what the same build settles
 at once the package has throttled, and 13.88 fps (0.55x) is the worst run measured. The range is the
@@ -73,8 +73,26 @@ Python 3.11 or 3.12.
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python scripts/download_models.py    # downloads into models/ and checks sha256
+python scripts/download_models.py    # optional: re-checks models/, downloads only if missing
 ```
+
+Both ONNX files are **committed in `models/`** (26 MB), because the task requires the weights to
+stay in the repository. `scripts/download_models.py` verifies them: it skips a file that already
+exists and otherwise downloads it and checks its sha256. No weight was modified — the recogniser
+matches the published `w600k_mbf.onnx` member hash exactly, and the detector differs from the
+upstream download only because the original script marks its input dimensions dynamic so that
+`det_input_size` can be changed.
+
+### Assumptions
+
+- The supplied videos are readable by OpenCV with their timestamps intact; a file is processed whole,
+  a live stream runs until it is stopped.
+- One camera is one scene: `face_id` is a visitor within one output directory, matched by cosine
+  similarity on ArcFace embeddings, not a global identity.
+- The clock state of a 15 W laptop changes throughput run to run, so results are reported as ranges
+  and a single best run is never presented as the expected number.
+- The evaluator's own video, machine and thresholds are unknown; nothing here is tuned to a specific
+  file, and no accuracy figure is claimed beyond the event match on the videos in `data/`.
 
 ## Videos
 
@@ -382,22 +400,28 @@ worker sweep with its repeats, and the authoritative final table.
 
 ## Sample output
 
-`samples/` holds the events, log and database rows of a real run on the reference video, without the
-face crops: they are photographs of real people from the supplied dataset and are not published.
-Regenerate everything, crops included, with the commands in [samples/README.md](samples/README.md).
+`samples/` is the output of one real run on the reference video, and it is complete as the task
+requires: `events.jsonl`, `events.log`, `metrics.json`, `scorecard.json`, `visitors.db` **and the six
+face crops** under `samples/logs/entries|exits/2026-11-29/`, each matching the `crop` path of its
+event. The script that regenerated it is in [samples/README.md](samples/README.md).
 
 ## Privacy and data handling
 
 - The dataset videos are **git-ignored** (`data/.gitignore`) and are not redistributed here.
-- Face crops are never committed: `samples/logs/` is ignored, and `samples/` contains only aggregate
-  artefacts (events, log lines, metrics, database rows) from one real run.
+- **The six sample face crops are committed on purpose**, because the task requires "sample output
+  from one of the videos: logs, face crops and database entries". They are low-resolution frames of
+  people in the organisers' own supplied dataset, taken from one video, and exist only to demonstrate
+  that every event writes its crop (`logs/entries|exits/YYYY-MM-DD/`). No other crops are committed,
+  and none of the 23 supplied videos is.
 - The `embedding` column in `samples/visitors.db` is replaced by a 74-byte explanatory placeholder,
   not a biometric template — this is true in **every revision of that file in Git history** (checked).
+  The task asks for database *entries*, not biometric templates, so the rows are real and the vectors
+  are not.
 - The dashboard shows aggregate counts and recent error lines (which may include a numeric
   `face_id`), never crops, embeddings or a per-visitor movement history, and opens files read-only.
 - Benchmark logs contain no paths, user names, crops or face data — only scorecards and counters.
-- **Submission caveat:** if the organisers require sample crops as submission artefacts, they must be
-  supplied through their own private channel, not committed to the public repository.
+- If the sample crops are not wanted in a public repository, delete `samples/logs/` and the `crop`
+  paths in `events.jsonl` still regenerate byte-for-byte with the command in `samples/README.md`.
 
 ## Model licences
 

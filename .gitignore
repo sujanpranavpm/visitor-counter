@@ -3,11 +3,8 @@ __pycache__/
 .venv/
 .pytest_cache/
 
-# model weights: downloaded, sha256-verified, and not redistributed here
-models/
+# model weights are committed on purpose: the task requires them to stay in the repo.
+# scripts/download_models.py re-downloads and sha256-verifies them if they are missing.
 
 # run output and benchmarks of local runs (events, crops, databases, scorecards)
 out/
-
-# sample output: aggregate artifacts are committed, face crops never are
-samples/logs/

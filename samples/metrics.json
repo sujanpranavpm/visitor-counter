@@ -1,22 +1,22 @@
 {
   "frames_read": 1502,
   "frames_processed": 1502,
-  "wall_s": 93.55,
-  "fps": 16.06,
-  "latency_ms_p50": 754.4,
-  "latency_ms_p95": 1403.8,
-  "latency_ms_max": 1836.2,
+  "wall_s": 66.16,
+  "fps": 22.7,
+  "latency_ms_p50": 496.9,
+  "latency_ms_p95": 1089.2,
+  "latency_ms_max": 1636.2,
   "fps_by_tenth": [
-    16.65,
-    22.78,
-    17.13,
-    14.29,
-    13.64,
-    13.77,
-    14.42,
-    24.37,
-    15.51,
-    14.15
+    23.32,
+    33.13,
+    29.49,
+    25.04,
+    20.73,
+    19.23,
+    21.37,
+    32.05,
+    17.2,
+    17.19
   ],
   "work": {
     "detector_calls": 751,
@@ -24,5 +24,5 @@
     "mirror_calls": 254,
     "mirror_skipped": 259
   },
-  "startup_s": 1.13
+  "startup_s": 0.52
 }

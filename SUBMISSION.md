@@ -50,7 +50,7 @@ wording, not against a summary.
 | Dataset videos in Git | None. `data/.gitignore` ignores `*.mp4|avi|mkv|mov`; nothing video-shaped exists in any commit (`git rev-list --objects --all`). | DONE |
 | Face crops in Git | Exactly six, the sample crops the brief requires, from one supplied video: `samples/logs/entries|exits/2026-11-29/`. No other crop was ever committed. | DONE (deliberate) |
 | Biometric templates | `samples/visitors.db` `embedding` column contains a 74-byte placeholder in every revision, including this one. Rows are real, vectors are not. | DONE |
-| Personal names / local paths | No `C:\Users`, `Downloads`, user name or e-mail in tracked files or in history (`git grep` over all revisions). Benchmark logs had their local path rewritten to a repo-relative one; no measured value touched. | DONE |
+| Personal names / local paths | **Current tree clean**: no `C:\Users`, `Downloads`, account name or e-mail in any tracked file (`git grep HEAD`). Benchmark logs had their absolute output path rewritten to a repo-relative one; no measured value touched. **History not clean**: `benchmarks/install_audit_2026-11-28.log` carried the Windows account name in pip's `Requirement already satisfied … in c:\users\…\vc_audit_venv` lines in commits `4764e7b` and `e7287bc`; it is replaced by `<fresh-venv>` from this commit on. Purging it from those two published commits needs a force-push, which was not done. | PARTIAL (history) |
 | Commit identity | `Visitor Counter <dev@example.com>` — a neutral identity, not the author's personal address. | DONE |
 
 ## Installation verification
@@ -109,6 +109,9 @@ shutdown, synthetic event persistence, pipeline interfaces.
 - OS crash / power loss is not tested and not claimed.
 - One evaluator function is repaired (post-kill verification only) and disclosed.
 - One worker-sweep run has an invalid 0.0 CPU-seconds reading (kept, documented, not used).
+- Two already-published commits (`4764e7b`, `e7287bc`) contain the build machine's Windows account name
+  inside a pip audit log. It is removed at HEAD; purging the history needs a force-push and was not
+  done. No face data, video or biometric template is in any commit.
 
 ---
 

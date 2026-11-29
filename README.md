@@ -52,6 +52,33 @@ run.py  (CLI, signals, metrics.json, exit codes)
 eval.py                    the organisers' scorecard (one post-kill check repaired; see RESULTS.md)
 dashboard.py               optional read-only status page, imports nothing from vcount
 ```
+## Visual Demonstration
+
+### Performance Monitoring Dashboard
+
+![Performance Dashboard](docs/screenshots/dashboard.png)
+
+*Dashboard displaying stored sample performance metrics.*
+
+### Original Baseline Scorecard
+
+![Original Baseline](docs/screenshots/baseline_scorecard.png)
+
+### Benchmark Comparison
+
+![Benchmark Comparison](docs/screenshots/benchmark_comparison.png)
+
+### Regression Testing
+
+![Regression Tests](docs/screenshots/regression_tests.png)
+
+*41 regression tests passed in 2.10 seconds.*
+
+### Crash Recovery
+
+![Crash Recovery](docs/screenshots/crash_recovery.png)
+
+*Recorded forced-process termination and recovery consistency check.*
 
 ## Machine these numbers come from
 

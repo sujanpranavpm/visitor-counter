@@ -2,21 +2,21 @@ Clean-environment install audit, 2026-11-28
 python: Python 3.12.10
 venv: fresh, created in %TEMP%, nothing inherited from .venv
 
-  Requirement already satisfied: numpy==2.3.5 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from -r requirements.txt (line 1)) (2.3.5)
-  Requirement already satisfied: onnx==1.23.2 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from -r requirements.txt (line 2)) (1.23.2)
-  Requirement already satisfied: onnxruntime==1.31.1 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from -r requirements.txt (line 3)) (1.31.1)
-  Requirement already satisfied: opencv-python-headless==4.14.0.94 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from -r requirements.txt (line 4)) (4.14.0.94)
-  Requirement already satisfied: psutil==7.2.2 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from -r requirements.txt (line 5)) (7.2.2)
-  Requirement already satisfied: pytest==9.1.1 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from -r requirements.txt (line 6)) (9.1.1)
-  Requirement already satisfied: protobuf>=6.31.1 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from onnx==1.23.2->-r requirements.txt (line 2)) (7.36.2)
-  Requirement already satisfied: typing_extensions>=4.7.1 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from onnx==1.23.2->-r requirements.txt (line 2)) (4.16.0)
-  Requirement already satisfied: ml_dtypes>=0.5.4 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from onnx==1.23.2->-r requirements.txt (line 2)) (0.7.0)
-  Requirement already satisfied: flatbuffers in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from onnxruntime==1.31.1->-r requirements.txt (line 3)) (25.12.19)
-  Requirement already satisfied: packaging in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from onnxruntime==1.31.1->-r requirements.txt (line 3)) (26.4)
-  Requirement already satisfied: colorama>=0.4 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from pytest==9.1.1->-r requirements.txt (line 6)) (0.4.6)
-  Requirement already satisfied: iniconfig>=1.0.1 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from pytest==9.1.1->-r requirements.txt (line 6)) (2.3.1)
-  Requirement already satisfied: pluggy<2,>=1.5 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from pytest==9.1.1->-r requirements.txt (line 6)) (1.7.0)
-  Requirement already satisfied: pygments>=2.7.2 in c:\users\sujan\appdata\local\temp\vc_audit_venv\lib\site-packages (from pytest==9.1.1->-r requirements.txt (line 6)) (2.21.0)
+  Requirement already satisfied: numpy==2.3.5 in <fresh-venv>\lib\site-packages (from -r requirements.txt (line 1)) (2.3.5)
+  Requirement already satisfied: onnx==1.23.2 in <fresh-venv>\lib\site-packages (from -r requirements.txt (line 2)) (1.23.2)
+  Requirement already satisfied: onnxruntime==1.31.1 in <fresh-venv>\lib\site-packages (from -r requirements.txt (line 3)) (1.31.1)
+  Requirement already satisfied: opencv-python-headless==4.14.0.94 in <fresh-venv>\lib\site-packages (from -r requirements.txt (line 4)) (4.14.0.94)
+  Requirement already satisfied: psutil==7.2.2 in <fresh-venv>\lib\site-packages (from -r requirements.txt (line 5)) (7.2.2)
+  Requirement already satisfied: pytest==9.1.1 in <fresh-venv>\lib\site-packages (from -r requirements.txt (line 6)) (9.1.1)
+  Requirement already satisfied: protobuf>=6.31.1 in <fresh-venv>\lib\site-packages (from onnx==1.23.2->-r requirements.txt (line 2)) (7.36.2)
+  Requirement already satisfied: typing_extensions>=4.7.1 in <fresh-venv>\lib\site-packages (from onnx==1.23.2->-r requirements.txt (line 2)) (4.16.0)
+  Requirement already satisfied: ml_dtypes>=0.5.4 in <fresh-venv>\lib\site-packages (from onnx==1.23.2->-r requirements.txt (line 2)) (0.7.0)
+  Requirement already satisfied: flatbuffers in <fresh-venv>\lib\site-packages (from onnxruntime==1.31.1->-r requirements.txt (line 3)) (25.12.19)
+  Requirement already satisfied: packaging in <fresh-venv>\lib\site-packages (from onnxruntime==1.31.1->-r requirements.txt (line 3)) (26.4)
+  Requirement already satisfied: colorama>=0.4 in <fresh-venv>\lib\site-packages (from pytest==9.1.1->-r requirements.txt (line 6)) (0.4.6)
+  Requirement already satisfied: iniconfig>=1.0.1 in <fresh-venv>\lib\site-packages (from pytest==9.1.1->-r requirements.txt (line 6)) (2.3.1)
+  Requirement already satisfied: pluggy<2,>=1.5 in <fresh-venv>\lib\site-packages (from pytest==9.1.1->-r requirements.txt (line 6)) (1.7.0)
+  Requirement already satisfied: pygments>=2.7.2 in <fresh-venv>\lib\site-packages (from pytest==9.1.1->-r requirements.txt (line 6)) (2.21.0)
   pip exit=0
 
 imports OK: 2.3.5 1.31.1 4.14.0

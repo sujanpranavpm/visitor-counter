@@ -12,7 +12,7 @@ Analytics Hackathon. Deadline **30 November, 10:00 AM IST**. Submission form:
 | Item | Value | Status |
 | --- | --- | --- |
 | GitHub repository | <https://github.com/sujanpranavpm/visitor-counter> | DONE |
-| Demonstration video | <https://www.youtube.com/watch?v=8F9VOPOidlA> | DONE |
+| Demonstration video | <https://youtu.be/8F9VOPOidlA> | DONE |
 | Google Form | the link in the line above (*Submit*); submitted 29 November 2026 with the answers below | DONE |
 | Final commit hash | the commit that contains this file — `git log -1 --format=%H`; also in the handover message | DONE |
 | Remote tracking | `origin https://github.com/sujanpranavpm/visitor-counter`, branch `master` | DONE |
@@ -38,7 +38,7 @@ wording, not against a summary.
 | 10 | "README.md: setup steps, assumptions, your final config.json and your machine's CPU, GPU and RAM." | README has Setup, a new *Assumptions* subsection, the submitted `config.json` verbatim, and a machine table (i7-1255U / Intel UHD unused / 15.7 GB). | DONE |
 | 11 | "End it with this line: This project is a part of a hackathon run by https://katomaran.com" | Last line of `README.md`, byte-exact. | DONE |
 | 12 | "Sample output from one of the videos: logs, face crops and database entries." | `samples/` now contains `events.jsonl`, `events.log`, `metrics.json`, `scorecard.json`, `visitors.db` **and the six crops** under `samples/logs/entries|exits/2026-11-29/`, each named by its event's `crop` field. Previously crops were withheld; the brief requires them, so they are included. | DONE |
-| 13 | "A Loom or YouTube video showing your system running and your final scorecard. (Without the video, your submission won't be reviewed.)" | <https://www.youtube.com/watch?v=8F9VOPOidlA>, recorded from `docs/DEMO.md`, 3–5 min, **public on YouTube** | DONE |
+| 13 | "A Loom or YouTube video showing your system running and your final scorecard. (Without the video, your submission won't be reviewed.)" | <https://youtu.be/8F9VOPOidlA>, recorded from `docs/DEMO.md`, 3–5 min, **public on YouTube** | DONE |
 | 14 | "Code must be modular, scalable, and clearly commented." | `vcount/` modules single-purpose with docstrings; `dashboard.py` independent; README code map. | DONE |
 | 15 | "A frontend user interface is not required, but including one will be considered an added advantage." | `dashboard.py`, read-only status page; optional, documented in README. | DONE (optional item) |
 | 16 | "the live round runs your code on a live camera stream" | RTSP path implemented and measured against a local server with a mid-run publisher kill and reconnect: `benchmarks/rtsp_2026-11-28.log`. | DONE |
@@ -162,7 +162,7 @@ Paste the value; do not paraphrase the numbers.
 | Email | your registered e-mail |
 | GitHub repository URL | `https://github.com/sujanpranavpm/visitor-counter` |
 | Repository (public?) | Yes — public, with the model weights committed |
-| Demo video URL | `https://www.youtube.com/watch?v=8F9VOPOidlA` |
+| Demo video URL | `https://youtu.be/8F9VOPOidlA` |
 | Project title | Visitor Counter — CPU pipeline optimisation |
 | Short description | the block-quoted paragraph above |
 | Did you change the model weights? | No. Same two models, committed in `models/`; no swap, quantization or retraining. The detector file differs from the upstream download only in ONNX shape metadata, which the original download script itself rewrites so `det_input_size` works. |
@@ -184,7 +184,7 @@ Paste the value; do not paraphrase the numbers.
 | Item | Value |
 | --- | --- |
 | Repository | <https://github.com/sujanpranavpm/visitor-counter> |
-| Video | <https://www.youtube.com/watch?v=8F9VOPOidlA> |
+| Video | <https://youtu.be/8F9VOPOidlA> |
 | Form | <https://docs.google.com/forms/d/e/1FAIpQLSfMypck_EHXaha2LUtOFnA4H8JypNzKwaZDArwnFZu9XZSbrQ/viewform> |
 
 ### Pre-submit checklist

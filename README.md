@@ -3,7 +3,7 @@
 Counts unique visitors in a video file or a live RTSP stream by their faces, and logs when each one
 enters and leaves.
 
-**Demonstration video (4:45):** <https://www.youtube.com/watch?v=8F9VOPOidlA> — the pipeline running,
+**Demonstration video (4:45):** <https://youtu.be/8F9VOPOidlA> — the pipeline running,
 the baseline and final scorecards, the crash test and the dashboard.
 
 Each frame goes through: face detection (YOLOv8n-face, with 5 landmarks) → tracking → ArcFace

@@ -17,7 +17,7 @@ Analytics Hackathon. Deadline **30 November, 10:00 AM IST**. Submission form:
 | Final commit hash | the commit that contains this file — `git log -1 --format=%H`; also in the handover message | DONE |
 | Remote tracking | `origin https://github.com/sujanpranavpm/visitor-counter`, branch `master` | DONE |
 | Original checkpoint | `c1831b6` "Original unmodified visitor counter (hackathon baseline checkpoint)" | DONE |
-| Commit identity | `Visitor Counter <dev@example.com>` on every commit | DONE |
+| Commit identity | Documentation commits use `Visitor Counter <dev@example.com>`; the repository owner's commit `a5d82ea` uses their own GitHub identity (`Sujan Pranav <sujanmsmk007@gmail.com>`). Both are intentional — the neutral identity is for the audit writing, not a claim about the owner. | DONE |
 
 ## Official brief compliance
 
@@ -27,7 +27,7 @@ wording, not against a summary.
 | # | Requirement (brief wording) | Evidence | Status |
 | --- | --- | --- | --- |
 | 1 | "Keep the model weights in the repo." | Both ONNX files are committed in `models/` (26 MB): `yolov8n-face.onnx` sha256 `8978e3cf…25e1b`, `w600k_mbf.onnx` sha256 `9cc6e4a7…9eb4f`. They were previously download-only and git-ignored; that is fixed in this commit. | DONE |
-| 2 | "Swapping to a bigger or different model is not allowed." | Same two files the original used, unchanged bytes. The recogniser hash equals the published `w600k_mbf.onnx` member hash. The detector differs from the upstream download only because the original `scripts/download_models.py` marks input dims dynamic — a graph-metadata edit, no weight changed. | DONE |
+| 2 | "Swapping to a bigger or different model is not allowed." | No model swapped, quantised or retrained. `w600k_mbf.onnx` is byte-identical to the pinned `buffalo_s.zip` member (`9cc6e4a7…9eb4f`). `yolov8n-face.onnx` is **not** byte-identical to the upstream GitHub file (`d22820ff…afeb5`, hash `8978e3cf…5e1b`) because the original download script rewrites the ONNX input/output dimensions to dynamic so `det_input_size` works — shape metadata only, all tensor values upstream. It is the file the original repository produces, not a different detector. | DONE |
 | 3 | "Keep the commands and the output format working." | `run.py --source --config --out` and `eval.py` unchanged in interface, exercised in every logged run including the demo and the sample run in this commit. | DONE |
 | 4 | "Final scores come from our own test videos … on a CPU-only machine." | `onnxruntime` CPU provider only; no CUDA, no GPU runtime, no cloud call. All figures from the i7-1255U with the iGPU unused. | DONE |
 | 5 | "Don't special-case videos." | Code review: no branch on filename, duration, resolution or content; only per-input letterbox scaling. `config.json` is one file for both the file and RTSP paths. | DONE |
@@ -51,7 +51,23 @@ wording, not against a summary.
 | Face crops in Git | Exactly six, the sample crops the brief requires, from one supplied video: `samples/logs/entries|exits/2026-11-29/`. No other crop was ever committed. | DONE (deliberate) |
 | Biometric templates | `samples/visitors.db` `embedding` column contains a 74-byte placeholder in every revision, including this one. Rows are real, vectors are not. | DONE |
 | Personal names / local paths | **Current tree clean**: no `C:\Users`, `Downloads`, account name or e-mail in any tracked file (`git grep HEAD`). Benchmark logs had their absolute output path rewritten to a repo-relative one; no measured value touched. **History not clean**: `benchmarks/install_audit_2026-11-28.log` carried the Windows account name in pip's `Requirement already satisfied … in c:\users\…\vc_audit_venv` lines in commits `4764e7b` and `e7287bc`; it is replaced by `<fresh-venv>` from this commit on. Purging it from those two published commits needs a force-push, which was not done. | PARTIAL (history) |
-| Commit identity | `Visitor Counter <dev@example.com>` — a neutral identity, not the author's personal address. | DONE |
+| Commit identity | Documentation commits: `Visitor Counter <dev@example.com>`. The owner's own commit `a5d82ea` carries their GitHub address — the repository is theirs, so that is expected, and it is not exposed anywhere else. | DONE |
+| Sample-crop distribution | The brief requires "sample output … face crops …"; see the authorisation note below. | PARTIAL |
+
+### Are the six face crops authorised for public distribution?
+
+The only authorisation in the workspace is the brief, which requires the submitted repository to
+contain "Sample output from one of the videos: logs, face crops and database entries." Publishing them
+in the submitted repository is therefore the method the brief itself defines. Nothing else here is a
+licence or a consent record: the videos belong to the organisers' dataset and no separate release for
+the people filmed was supplied with them.
+
+Residual risk, stated plainly: a public repository makes six low-resolution frames of people in that
+footage world-readable. No biometric template is published (`samples/visitors.db` holds a 74-byte
+placeholder). If the organisers or the people in the footage object, delete `samples/logs/` — the
+`crop` paths in `events.jsonl` and the database rows stay correct and regenerate with the command in
+`samples/README.md` — and supply the same six images through the organisers' private channel. The
+brief does not name a private channel, so this cannot be done more precisely without asking them.
 
 ## Installation verification
 
@@ -91,6 +107,7 @@ shutdown, synthetic event persistence, pipeline interfaces.
 | INTERVIEW.md | architecture, per-change defence, evaluator disclosure, methodology, 15 fundamentals, 17 project questions, 10 challenging, 5 debugging, 5 decisions | DONE |
 | AUDIT.md | 19 numbered findings by severity, code audit, remaining risks | DONE |
 | SUBMISSION.md | this file: brief compliance, install, tests, benchmarks, documents, manual actions | DONE |
+| docs/screenshots/ (in README) | four figures, each generated from a committed run: original baseline scorecard, the same-session pairings, the crash-recovery run, the dashboard on the sample output. Two further captures are deliberately **not** published: `worker_benchmark.png` contains the invalid 0.0 CPU-seconds row, and `regression_tests.png` embeds the local shell prompt at the start of every line, so no crop or redaction keeps the "41 passed" evidence intact. Both are listed in `.gitignore`. | DONE |
 | docs/DEMO.md, docs/DEMO_TRANSCRIPT.md | recording script and the verified transcript of a real session | DONE |
 | config.json | matches README verbatim; 3 additive keys vs `c1831b6` | DONE |
 
@@ -99,7 +116,9 @@ shutdown, synthetic event persistence, pipeline interfaces.
 1. **Submit the form** — the only step left that is outside this repository. Use the answers below.
 2. Confirm the form's own field labels; if any field is not covered below, send me its wording.
 3. Optional: re-run the 4K and third video with `detector_workers: 4` if those rows should be
-   claimable for the submitted build (currently labelled build C only).
+   claimable for the submitted build (they stay labelled *intermediate build C*).
+4. Optional: ask the organisers whether the public repo may carry the six sample crops; if not,
+   delete `samples/logs/` and send them through their channel.
 
 ## Known limitations carried into the submission
 
@@ -145,7 +164,7 @@ Paste the value; do not paraphrase the numbers.
 | Demo video URL | `https://www.youtube.com/watch?v=8F9VOPOidlA` |
 | Project title | Visitor Counter — CPU pipeline optimisation |
 | Short description | the block-quoted paragraph above |
-| Did you change the model weights? | No. Same two ONNX files, unchanged bytes; committed in `models/`. |
+| Did you change the model weights? | No. Same two models, committed in `models/`; no swap, quantization or retraining. The detector file differs from the upstream download only in ONNX shape metadata, which the original download script itself rewrites so `det_input_size` works. |
 | Is it CPU-only? | Yes. ONNX Runtime CPU provider only; GPU unused. |
 | What did you optimise? | Session reuse (one ONNX session per model instead of per detection call), bounded prefetch (48 → 8 frames), one SQLite transaction per frame with crops written before the commit, buffered log writes, removed the unrequested full-frame PNGs, and four concurrent detector sessions. |
 | Speed / scorecard | 13.88–25.45 fps (0.55–1.02× real time) vs 1.49 fps original; 428.8–696.1 vs 6671.9 CPU-seconds; 639–645 vs 908 MB peak; p95 878.7–1651.6 vs 50 281.8 ms; 6/6 events matched within 0.25 s. |

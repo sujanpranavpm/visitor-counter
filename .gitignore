@@ -8,3 +8,8 @@ __pycache__/
 
 # run output and benchmarks of local runs (events, crops, databases, scorecards)
 out/
+
+# screenshots kept out of the repository: the worker sweep shows the invalid 0.0
+# CPU-seconds run, and the regression capture carries the local shell prompt
+docs/screenshots/worker_benchmark.png
+docs/screenshots/regression_tests.png

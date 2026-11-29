@@ -143,8 +143,10 @@ Only one can be true. Code check: no `save_frames`, no `imwrite`, no such key in
   `C:\Users`, `C:/Users`, `Downloads` across tracked md/py/json/log → no matches.
 - **Biometric history**: both revisions of `samples/visitors.db` in history store a 74-byte
   placeholder in `faces.embedding` (`typeof = text`), never a 2048-byte template.
-- **Commit identity**: every commit is authored and committed by
-  `Visitor Counter <dev@example.com>`; `git log --format='%an %ae %cn %ce' | grep -ci sujan` → 0.
+- **Commit identity**: the documentation commits are authored and committed by
+  `Visitor Counter <dev@example.com>`. The repository owner's own commit `a5d82ea` uses their GitHub
+  identity (`Sujan Pranav <sujanmsmk007@gmail.com>`), which is expected for the owner of the repo but
+  means the earlier "every commit is neutral" statement no longer holds.
 - **Evaluator provenance**: committed pristine copy hashes to the `c1831b6` blob exactly.
 
 ---

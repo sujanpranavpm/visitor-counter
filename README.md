@@ -3,6 +3,9 @@
 Counts unique visitors in a video file or a live RTSP stream by their faces, and logs when each one
 enters and leaves.
 
+**Demonstration video (4:45):** <https://www.youtube.com/watch?v=8F9VOPOidlA> — the pipeline running,
+the baseline and final scorecards, the crash test and the dashboard.
+
 Each frame goes through: face detection (YOLOv8n-face, with 5 landmarks) → tracking → ArcFace
 embedding (InsightFace `w600k_mbf`) → matching against known faces, or registering a new one → entry
 and exit events. Everything runs on the CPU with ONNX Runtime and OpenCV.
@@ -52,33 +55,6 @@ run.py  (CLI, signals, metrics.json, exit codes)
 eval.py                    the organisers' scorecard (one post-kill check repaired; see RESULTS.md)
 dashboard.py               optional read-only status page, imports nothing from vcount
 ```
-## Visual Demonstration
-
-### Performance Monitoring Dashboard
-
-![Performance Dashboard](docs/screenshots/dashboard.png)
-
-*Dashboard displaying stored sample performance metrics.*
-
-### Original Baseline Scorecard
-
-![Original Baseline](docs/screenshots/baseline_scorecard.png)
-
-### Benchmark Comparison
-
-![Benchmark Comparison](docs/screenshots/benchmark_comparison.png)
-
-### Regression Testing
-
-![Regression Tests](docs/screenshots/regression_tests.png)
-
-*41 regression tests passed in 2.10 seconds.*
-
-### Crash Recovery
-
-![Crash Recovery](docs/screenshots/crash_recovery.png)
-
-*Recorded forced-process termination and recovery consistency check.*
 
 ## Machine these numbers come from
 
@@ -105,10 +81,18 @@ python scripts/download_models.py    # optional: re-checks models/, downloads on
 
 Both ONNX files are **committed in `models/`** (26 MB), because the task requires the weights to
 stay in the repository. `scripts/download_models.py` verifies them: it skips a file that already
-exists and otherwise downloads it and checks its sha256. No weight was modified — the recogniser
-matches the published `w600k_mbf.onnx` member hash exactly, and the detector differs from the
-upstream download only because the original script marks its input dimensions dynamic so that
-`det_input_size` can be changed.
+exists and otherwise downloads it and checks its sha256.
+
+**What "unchanged" means here, precisely.** No weight value was modified and no model was swapped,
+quantised or retrained. The two files are exactly what the original repository produces:
+
+| File | sha256 | Relation to the upstream download |
+| --- | --- | --- |
+| `w600k_mbf.onnx` | `9cc6e4a7…9eb4f` | extracted unmodified from `buffalo_s.zip`; equals the pinned member hash |
+| `yolov8n-face.onnx` | `8978e3cf…5e1b` | **not** byte-identical to the upstream file (`d22820ff…afeb5`): the original download script rewrites the ONNX graph's input/output dimensions to dynamic so `det_input_size` keeps working. Shape metadata only; every tensor value is the upstream one. |
+
+So "the model file is not the upstream bytes" and "no weight changed" are both true: the difference
+is a metadata edit the original code performs, not a different detector.
 
 ### Assumptions
 
@@ -324,12 +308,22 @@ frames and fixed vectors, no personal data and no models.
 `--kill-after` is the real test: `eval.py` kills the run the moment it next writes to the database,
 inspects the output, reruns into the same directory and checks it again. It passes.
 
+![Crash recovery test](docs/screenshots/crash_recovery.png)
+
+*A forced process kill, the rerun into the same output directory, and the consistency check that
+follows. Exit code 0 with every entry matched to its exit.*
+
 Optional dashboard (never imports `vcount`, opens files read-only, shows aggregate counts and recent error lines — no crops, embeddings or per-visitor history):
 
 ```bash
 python dashboard.py --out out/ --baseline benchmarks/baseline_190324.json
 # http://127.0.0.1:8765
 ```
+
+![Status dashboard](docs/screenshots/dashboard.png)
+
+*The optional dashboard reading the committed sample run: 22.70 fps, 644 MB peak, the output check
+PASS, and the same baseline-versus-final table as RESULTS.md. Aggregate counts only.*
 
 ## Benchmark methodology
 
@@ -357,7 +351,7 @@ python dashboard.py --out out/ --baseline benchmarks/baseline_190324.json
 Two videos, same machine, same evaluator, before and after (full scorecards in
 `benchmarks/*.log`; a run's own `scorecard.json` lives in its `out/` directory, which is git-ignored):
 
-| Video | Metric | Original | Final, single session (build C) | Change |
+| Video | Metric | Original | **Build C — intermediate, 1 detector session** | Change |
 | --- | --- | --- | --- | --- |
 | `record_20250620_190324.mp4` (2688x1520, 60 s) | Throughput | 1.49 fps | **12.81 fps** | **8.60×** |
 | | Wall time | 1021.8 s | 118.7 s | 8.6× faster |
@@ -372,9 +366,16 @@ Two videos, same machine, same evaluator, before and after (full scorecards in
 | | p95 latency | 19 696 ms | 791 ms | −96% |
 | | Events | 12 / 6 visitors, PASS | 12 / 6 visitors, PASS, 12/12 identical | unchanged |
 
-That table is **build C**, the single-session build, on the two videos it was measured on. The
-submitted build adds four concurrent detector sessions; it was measured on the reference video only,
-so the 4K and third-video rows are *not* claimed for it:
+### Intermediate build C — single detector session (superseded)
+
+The table above is **build C**, the single-session build, measured on two videos. It is kept because
+it produced the recorded 8.6× pairing and the 4K / second-video numbers; it is **not** the submitted
+build, and its figures are not quoted as the final result.
+
+### Final submitted build — four detector sessions (`config.json`)
+
+The submitted build adds four concurrent detector sessions on top of build C. It was measured on the
+reference video only, so the 4K and third-video rows above are *not* claimed for it:
 
 | Metric | Original | Submitted build (4 workers) | Change |
 | --- | --- | --- | --- |
@@ -391,6 +392,16 @@ day rather than 8.6x — the ratio moves with the machine's clock state. One cau
 raw logs: `eval.py`'s `vs baseline:` line compares against the stored 2026-11-27 baseline, so later
 runs print 13–17×; that number crosses sessions. [RESULTS.md](RESULTS.md) has both pairings, the
 worker sweep with its repeats, and the authoritative final table.
+
+![Original baseline scorecard](docs/screenshots/baseline_scorecard.png)
+
+*The unmodified code on the reference video, from `benchmarks/baseline_190324.log`: 1.49 fps, 0.06×
+real time, 6671.9 CPU-seconds, 908 MB peak. This is the run every later scorecard is compared with.*
+
+![Same-session pairings](docs/screenshots/benchmark_comparison.png)
+
+*The three same-session pairings behind the 4.6×–8.6× range. Read the ratio from its row: the 8.6×
+row is build C (one session), the other two are the final four-session build in a hot session.*
 
 ## Known limitations
 

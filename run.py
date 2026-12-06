@@ -1,6 +1,6 @@
 """Unique visitor counter.
 
-    python run.py --source <video file | rtsp://...> --config config.json --out <dir>
+    python run.py --source <video file | rtsp://... | camera index> --config config.json --out <dir>
 """
 import argparse
 import json
@@ -30,7 +30,10 @@ def _install_signals(stop):
 def main():
     started = time.perf_counter()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--source", required=True, help="video file or rtsp:// URL")
+    ap.add_argument(
+        "--source", required=True,
+        help="video file, rtsp:// URL, or a camera device: 0, 2, or camera:0",
+    )
     ap.add_argument("--config", default="config.json")
     ap.add_argument("--out", required=True, help="output directory (rerunning into it continues it)")
     args = ap.parse_args()

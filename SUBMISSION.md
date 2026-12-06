@@ -41,7 +41,7 @@ wording, not against a summary.
 | 13 | "A Loom or YouTube video showing your system running and your final scorecard. (Without the video, your submission won't be reviewed.)" | <https://youtu.be/8F9VOPOidlA>, recorded from `docs/DEMO.md`, 3–5 min, **public on YouTube** | DONE |
 | 14 | "Code must be modular, scalable, and clearly commented." | `vcount/` modules single-purpose with docstrings; `dashboard.py` independent; README code map. | DONE |
 | 15 | "A frontend user interface is not required, but including one will be considered an added advantage." | `dashboard.py`, read-only status page; optional, documented in README. | DONE (optional item) |
-| 16 | "the live round runs your code on a live camera stream" | RTSP path implemented and measured against a local server with a mid-run publisher kill and reconnect: `benchmarks/rtsp_2026-11-28.log`. | DONE |
+| 16 | "the live round runs your code on a live camera stream" | RTSP path implemented and measured against a local server with a mid-run publisher kill and reconnect: `benchmarks/rtsp_2026-11-28.log`. A local camera (`--source 0` / `camera:0`) uses the same latest-frame reader with monotonic timestamps; unit-tested with a fake device in `tests/test_source.py`, not yet run on real hardware. `docs/LIVE_ROUND.md` is the runbook. | DONE |
 
 ### Personal and biometric data
 
@@ -110,6 +110,7 @@ shutdown, synthetic event persistence, pipeline interfaces.
 | SUBMISSION.md | this file: brief compliance, install, tests, benchmarks, documents, manual actions | DONE |
 | docs/screenshots/ (in README) | four figures, each generated from a committed run: original baseline scorecard, the same-session pairings, the crash-recovery run, the dashboard on the sample output. Two further captures are deliberately **not** published: `worker_benchmark.png` contains the invalid 0.0 CPU-seconds row, and `regression_tests.png` embeds the local shell prompt at the start of every line, so no crop or redaction keeps the "41 passed" evidence intact. Both are listed in `.gitignore`. | DONE |
 | docs/DEMO.md, docs/DEMO_TRANSCRIPT.md | recording script and the verified transcript of a real session | DONE |
+| docs/LIVE_ROUND.md | live-round runbook: verified vs unverified inputs, source forms, the one config change for latency, 5-minute pre-flight, fallbacks and the failure messages | DONE |
 | config.json | matches README verbatim; 3 additive keys vs `c1831b6` | DONE |
 
 ## Remaining actions

@@ -115,11 +115,15 @@ Open https://drive.google.com/drive/folders/1ItGjsE9Txn2nJzQ8VAMUNOMkwaDMzCw8 an
 python run.py --source data/record_20250620_190324.mp4 --config config.json --out out/
 ```
 
-`--source` takes a video file or an `rtsp://` URL; `--out` is the output directory.
+`--source` takes a video file, an `rtsp://` URL, or a camera device (`0`, `2`, `camera:0`); `--out` is the output directory. For the in-person live round — config, pre-flight and fallbacks — see [docs/LIVE_ROUND.md](docs/LIVE_ROUND.md).
 
 - A file is processed to the end, then the program exits with code 0.
 - A live stream runs until Ctrl+C or SIGTERM.
 - If a live stream drops, it is reconnected.
+- A camera is read by the same latest-frame reader as RTSP: a slow pipeline skips frames instead of
+  falling behind, wall-clock lag stays at one frame, and its timestamps come from the monotonic
+  clock, because a camera's `CAP_PROP_POS_MSEC` is not reliable. A missing, busy or
+  permission-blocked device fails immediately with `error: cannot open camera 0: …` and exit code 1.
 - That path was measured on 2026-11-28 against a local RTSP server (H.265, 2688x1520, 25 fps),
   including a publisher killed 20 s into the run and restarted: the drop is survived, video time
   keeps increasing and visitors keep their `face_id`s. `benchmarks/rtsp_2026-11-28.log` has the run.
